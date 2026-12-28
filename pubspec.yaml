@@ -75,6 +75,7 @@ flutter:
     - assets/branding/
     - assets/quran/
     - assets/azkar/
+    - assets/data/
     - assets/fonts/AmiriQuran-OFL.txt
   fonts:
     - family: Amiri Quran

@@ -1,14 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:riwaa_app/core/notifications/prayer_reminders.dart';
 import 'package:riwaa_app/features/prayer_times/data/aladhan_repository.dart';
+import 'package:riwaa_app/features/prayer_times/data/bundled_cities.dart';
+import 'package:riwaa_app/features/prayer_times/domain/city.dart';
 import 'package:riwaa_app/features/prayer_times/domain/prayer_times_repository.dart';
 import 'package:riwaa_app/features/prayer_times/presentation/prayer_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as location;
 
 final time = DateTime.utc(2026, 12, 26, 17);
 Map<String, dynamic> day(int day) {
@@ -50,7 +55,7 @@ class Device implements DevicePrayerLocation {
   @override
   Future<PrayerPlace> locate({required bool askPermission}) async {
     asked = askPermission;
-    if (fail) throw const LocationIssue('GPS off');
+    if (fail) throw const LocationIssue(LocationFailure.noFix);
     return const PrayerPlace.gps(21.4858, 39.1925);
   }
 }
@@ -110,62 +115,125 @@ void main() {
       expect(snapshot.times[Prayer.maghrib], '17:49');
     },
   );
-  test(
-    'remembered city fallback only runs when enabled; data caches without raw coordinates',
-    () async {
-      final prefs = await SharedPreferences.getInstance();
-      final calls = <Uri>[];
-      var online = true;
-      AlAdhanRepository newRepo() => AlAdhanRepository(
-        MockClient((req) async {
-          calls.add(req.url);
-          if (!online) return http.Response('offline', 503);
-          return req.url.path.endsWith('/12')
-              ? response()
-              : http.Response('{"code":200,"data":[]}', 200);
-        }),
-      );
-      final device = Device();
-      final c = PrayerController(
-        newRepo(),
-        device,
-        Reminders(),
-        prefs,
-        clock: () => time,
-      );
-      addTearDown(c.dispose);
-      expect(c.snapshot, isNull);
-      await c.configure(
-        gps: true,
-        manualCity: 'Jeddah',
-        manualCountry: 'Saudi Arabia',
-        methodId: 4,
-      );
-      expect(device.asked, isTrue);
-      expect(calls.first.path, '/v1/calendarByCity/2026/12');
-      expect(calls.first.queryParameters['city'], 'Jeddah');
-      expect(c.snapshot?.location, contains('Jeddah'));
-      expect(c.issue, contains('الاحتياطية'));
-      device.fail = false;
-      await c.refresh();
-      expect(device.asked, isFalse);
-      expect(c.snapshot?.location, 'موقع الجهاز');
-      expect(prefs.getString('prayer.cache'), isNot(contains('21.4858')));
-      online = false;
-      final restored = PrayerController(
-        newRepo(),
-        device,
-        Reminders(),
-        prefs,
-        clock: () => time,
-      );
-      addTearDown(restored.dispose);
-      expect(restored.snapshot?.cached, isTrue);
-      await restored.refresh();
-      expect(restored.snapshot?.cached, isTrue);
-      expect(restored.snapshot?.times[Prayer.fajr], '05:37');
-    },
+  const jeddah = City(
+    id: 'jeddah',
+    nameAr: 'جدة',
+    countryAr: 'السعودية',
+    countryCode: 'SA',
+    lat: 21.5428,
+    lng: 39.1728,
   );
+  http.Response reply(http.BaseRequest req) => req.url.path.endsWith('/12')
+      ? response()
+      : http.Response('{"code":200,"data":[]}', 200);
+
+  PrayerController controller(
+    SharedPreferences prefs,
+    Future<http.Response> Function(http.Request) handler, {
+    DevicePrayerLocation? device,
+    Duration timeout = const Duration(seconds: 12),
+  }) {
+    final c = PrayerController(
+      AlAdhanRepository(MockClient(handler), timeout),
+      device ?? Device(),
+      Reminders(),
+      prefs,
+      cities: const [jeddah],
+      clock: () => time,
+    );
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  test('timings suffix is removed and local clock is parsed', () {
+    expect(AlAdhanRepository.cleanTiming('05:24 (+03)'), '05:24');
+    final value = AlAdhanRepository.parseTiming(
+      '05:24 (+03)',
+      '2026-12-26',
+      location.getLocation('Asia/Riyadh'),
+    );
+    expect(value, DateTime.utc(2026, 12, 26, 2, 24));
+  });
+
+  test('nearest bundled city, and none when far away', () async {
+    final cities = await loadCities(rootBundle);
+    expect(cities, hasLength(20));
+    expect(nearestCity(cities, 21.49, 39.19)?.id, 'jeddah');
+    expect(nearestCity(cities, 12.79, 45.02)?.id, 'aden');
+    expect(nearestCity(cities, 52.37, 4.9), isNull);
+  });
+
+  test('source and city are restored; city choice replaces GPS', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final calls = <Uri>[];
+    Future<http.Response> handler(http.Request req) async {
+      calls.add(req.url);
+      return reply(req);
+    }
+
+    final device = Device()..fail = false;
+    final c = controller(prefs, handler, device: device);
+    await c.useCurrentLocation();
+    expect(device.asked, isTrue);
+    expect(c.source, 'gps');
+    expect(c.city?.id, 'jeddah');
+    expect(calls.first.queryParameters['latitude'], '21.4858');
+    expect(prefs.getString('prayer.cache'), isNot(contains('21.4858')));
+    expect(controller(prefs, handler).source, 'gps');
+
+    calls.clear();
+    await c.selectCity(jeddah);
+    expect(calls.first.path, '/v1/calendar/2026/12');
+    expect(calls.first.queryParameters['latitude'], '21.5428');
+    final restored = controller(prefs, handler);
+    expect(restored.source, 'city');
+    expect(restored.city?.id, 'jeddah');
+    expect(restored.snapshot?.location, 'جدة');
+  });
+
+  test('GPS failure keeps the saved city and its times', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final c = controller(prefs, (req) async => reply(req));
+    await c.selectCity(jeddah);
+    await c.useCurrentLocation();
+    expect(c.locationFailure, LocationFailure.noFix);
+    expect(c.fetchFailed, isFalse);
+    expect(c.source, 'city');
+    expect(c.snapshot, isNotNull);
+  });
+
+  test('network failure retries once and keeps the saved table', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await controller(prefs, (req) async => reply(req)).selectCity(jeddah);
+    final saved = prefs.getString('prayer.cache');
+    var requests = 0;
+    final c = controller(prefs, (_) async {
+      requests++;
+      return http.Response('offline', 503);
+    });
+    expect(c.snapshot?.cached, isTrue);
+    await c.refresh();
+    // شهران، ولكل منهما محاولتان.
+    expect(requests, 4);
+    expect(c.fetchFailed, isTrue);
+    expect(c.issue, PrayerController.networkMessage);
+    expect(c.snapshot?.times[Prayer.fajr], '05:37');
+    expect(prefs.getString('prayer.cache'), saved);
+  });
+
+  test('timeout ends in the failure path and shows the saved table', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await controller(prefs, (req) async => reply(req)).selectCity(jeddah);
+    final c = controller(
+      prefs,
+      (_) => Completer<http.Response>().future,
+      timeout: const Duration(milliseconds: 10),
+    );
+    await c.refresh();
+    expect(c.busy, isFalse);
+    expect(c.fetchFailed, isTrue);
+    expect(c.snapshot?.cached, isTrue);
+  });
   test('GPS can be turned off without supplying a city', () async {
     final prefs = await SharedPreferences.getInstance();
     final device = Device()..fail = false;
@@ -189,27 +257,17 @@ void main() {
       },
     );
     addTearDown(c.dispose);
-    await c.configure(
-      gps: true,
-      manualCity: '',
-      manualCountry: '',
-      methodId: 4,
-    );
+    await c.useCurrentLocation();
     await c.toggleReminders(true);
     expect(c.enabled, isTrue);
     expect(c.snapshot, isNotNull);
-    await c.configure(
-      gps: false,
-      manualCity: '',
-      manualCountry: '',
-      methodId: 4,
-    );
+    await c.clearLocation();
     expect(c.useGps, isFalse);
     expect(c.configured, isFalse);
     expect(c.snapshot, isNull);
     expect(c.enabled, isFalse);
     expect(notifier.clears, 1);
-    expect(prefs.getBool('prayer.gps'), isFalse);
+    expect(prefs.getString('prayer.source'), isNull);
     expect(prefs.getString('prayer.cache'), isNull);
     expect(reminderSettings, [true, false]);
   });
@@ -238,12 +296,7 @@ void main() {
       );
       addTearDown(c.dispose);
       expect(c.enabled, isFalse);
-      await c.configure(
-        gps: false,
-        manualCity: 'Jeddah',
-        manualCountry: 'Saudi Arabia',
-        methodId: 4,
-      );
+      await c.selectCity(jeddah);
       expect(notifier.schedules, 0);
       await c.toggleReminders(true);
       expect(c.enabled, isFalse);

@@ -10,6 +10,7 @@ import '../features/azkar/domain/azkar_repository.dart';
 import '../features/azkar/presentation/azkar_state.dart';
 import '../features/prayer_times/data/aladhan_repository.dart';
 import '../features/prayer_times/data/geolocator_prayer_location.dart';
+import '../features/prayer_times/domain/city.dart';
 import '../features/prayer_times/domain/prayer_times_repository.dart';
 import '../features/prayer_times/presentation/prayer_controller.dart';
 import '../features/quran/domain/quran_repository.dart';
@@ -30,6 +31,7 @@ class RiwaaApp extends StatefulWidget {
     this.preferences,
     this.quran,
     this.azkar = const EmptyAzkarRepository(),
+    this.cities = const [],
     this.prayerRepository,
     this.prayerLocation = const GeolocatorPrayerLocation(),
     this.reminders,
@@ -41,6 +43,7 @@ class RiwaaApp extends StatefulWidget {
   final SharedPreferences? preferences;
   final QuranRepository? quran;
   final AzkarRepository azkar;
+  final List<City> cities;
   final PrayerTimesRepository? prayerRepository;
   final DevicePrayerLocation prayerLocation;
   final PrayerReminders? reminders;
@@ -60,6 +63,7 @@ class _RiwaaAppState extends State<RiwaaApp> with WidgetsBindingObserver {
     widget.prayerLocation,
     widget.reminders ?? LocalPrayerReminders(),
     widget.preferences,
+    cities: widget.cities,
     initialReminders: widget.initial.prayerReminders,
     saveReminders: widget.repository.saveReminders,
   );

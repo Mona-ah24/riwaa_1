@@ -15,6 +15,14 @@ const _icons = {
   Prayer.isha: Icons.dark_mode_outlined,
 };
 
+String _stamp(DateTime d) {
+  final minute = d.minute < 10
+      ? '${arabicNumber(0)}${arabicNumber(d.minute)}'
+      : arabicNumber(d.minute);
+  return '${arabicNumber(d.day)}/${arabicNumber(d.month)}/${arabicNumber(d.year)}، '
+      '${arabicNumber(d.hour)}:$minute';
+}
+
 class NextPrayerCard extends StatelessWidget {
   const NextPrayerCard({super.key, required this.snapshot, this.onTap});
   final PrayerSnapshot? snapshot;
@@ -115,13 +123,17 @@ class PrayerTimesScreen extends StatelessWidget {
               padding: const EdgeInsets.only(top: 8),
               child: Muted(controller.issue!),
             ),
+          if (data != null && data.cached && controller.lastUpdated != null)
+            Muted('آخر تحديث: ${_stamp(controller.lastUpdated!.toLocal())}'),
           if (controller.configured)
             TextButton.icon(
               onPressed: controller.busy
                   ? null
-                  : () => controller.refresh(askPermission: controller.useGps),
+                  : controller.refresh,
               icon: const Icon(Icons.refresh),
-              label: const Text('تحديث المواقيت'),
+              label: Text(
+                controller.fetchFailed ? 'إعادة المحاولة' : 'تحديث المواقيت',
+              ),
             ),
           const SizedBox(height: 8),
           Panel(

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/text_search.dart';
 import '../../../core/widgets/riwaa_widgets.dart';
+import '../domain/city.dart';
 import '../domain/prayer_times_repository.dart';
 import 'prayer_controller.dart';
 
@@ -12,23 +14,30 @@ class LocationForm extends StatefulWidget {
 }
 
 class _LocationFormState extends State<LocationForm> {
-  late final _city = TextEditingController(text: widget.controller.city);
-  late final _country = TextEditingController(text: widget.controller.country);
-  late bool _gps = widget.controller.useGps;
-  late int _method = widget.controller.method;
-  final _form = GlobalKey<FormState>();
   @override
-  void dispose() {
-    _city.dispose();
-    _country.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    // التحديد التلقائي لأول مرة فقط، حتى لا يلغي اختيارًا محفوظًا.
+    if (!widget.controller.configured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.controller.useCurrentLocation();
+      });
+    }
   }
 
-  String? _validate(String? input, TextEditingController other) {
-    if ((input ?? '').trim().isEmpty && other.text.trim().isNotEmpty) {
-      return 'أكملي هذه الخانة';
+  Future<void> _pick() async {
+    final selected = await showModalBottomSheet<City>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _CityPicker(
+        cities: widget.controller.cities,
+        selected: widget.controller.city,
+      ),
+    );
+    if (selected != null && mounted) {
+      await widget.controller.selectCity(selected);
     }
-    return null;
   }
 
   @override
@@ -37,97 +46,128 @@ class _LocationFormState extends State<LocationForm> {
     builder: (context, _) {
       final c = widget.controller;
       return Panel(
-        child: Form(
-          key: _form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('استخدام موقع الجهاز'),
-                subtitle: const Text(
-                  'بإذنك، تُرسل إحداثيات تقريبية إلى AlAdhan لحساب المواقيت.',
-                ),
-                value: _gps,
-                onChanged: c.busy ? null : (x) => setState(() => _gps = x),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.icon(
+              onPressed: c.busy ? null : c.useCurrentLocation,
+              icon: const Icon(Icons.my_location),
+              label: const Text('استخدام موقع الجهاز'),
+            ),
+            const Muted(
+              'بإذنك، تُرسل إحداثيات تقريبية إلى AlAdhan لحساب المواقيت.',
+            ),
+            if (c.busy) const Muted('جارٍ التحديث…'),
+            if (c.useGps && c.locationFailure == null)
+              Muted('تم تحديد موقعك: ${c.city?.nameAr ?? 'موقع الجهاز'}'),
+            const SizedBox(height: 8),
+            RowPanel(
+              icon: Icons.location_city_outlined,
+              title: c.city?.label ?? 'اختاري مدينتك',
+              subtitle: 'قائمة المدن',
+              onTap: c.busy ? null : _pick,
+              trailing: const Icon(Icons.expand_more, size: 20),
+            ),
+            if (c.issue != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Muted(c.issue!),
               ),
-              const SizedBox(height: 8),
-              Muted(
-                _gps
-                    ? 'يمكنك إدخال مدينة ودولة احتياطيتين.'
-                    : 'أدخلي المدينة والدولة للحساب عبر AlAdhan، أو اتركيهما فارغتين لإيقاف تحديث المواقيت.',
+            if (c.locationFailure != null)
+              OutlinedButton.icon(
+                onPressed: c.busy ? null : _pick,
+                icon: const Icon(Icons.list),
+                label: const Text('اختيار من القائمة'),
               ),
-              TextFormField(
-                controller: _city,
-                maxLength: 70,
-                decoration: const InputDecoration(
-                  labelText: 'المدينة',
-                  hintText: 'مثل: Jeddah',
-                  counterText: '',
-                ),
-                validator: (v) => _validate(v, _country),
+            if (c.fetchFailed)
+              OutlinedButton.icon(
+                onPressed: c.busy ? null : c.refresh,
+                icon: const Icon(Icons.refresh),
+                label: const Text('إعادة المحاولة'),
               ),
-              TextFormField(
-                controller: _country,
-                maxLength: 70,
-                decoration: const InputDecoration(
-                  labelText: 'الدولة',
-                  hintText: 'مثل: Saudi Arabia',
-                  counterText: '',
-                ),
-                validator: (v) => _validate(v, _city),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<int>(
-                initialValue: _method,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'طريقة الحساب'),
-                items: [
-                  for (final method in prayerMethods.entries)
-                    DropdownMenuItem(
-                      value: method.key,
-                      child: Text(
-                        method.value,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: c.busy
-                    ? null
-                    : (x) => setState(() => _method = x ?? 0),
-              ),
-              const SizedBox(height: 10),
-              FilledButton(
-                onPressed: c.busy
-                    ? null
-                    : () {
-                        if (_form.currentState!.validate()) {
-                          c.configure(
-                            gps: _gps,
-                            manualCity: _city.text,
-                            manualCountry: _country.text,
-                            methodId: _method,
-                          );
-                        }
-                      },
-                child: Text(c.busy ? 'جارٍ التحميل…' : 'حفظ وتحديث المواقيت'),
-              ),
-              if (c.issue != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Muted(c.issue!),
-                ),
-              if (c.snapshot case final s?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Muted(
-                    'الموقع الحالي للمواقيت: ${s.location}${s.cached ? ' (محفوظ)' : ''}.',
+            const SizedBox(height: 8),
+            DropdownButtonFormField<int>(
+              initialValue: c.method,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'طريقة الحساب'),
+              items: [
+                for (final method in prayerMethods.entries)
+                  DropdownMenuItem(
+                    value: method.key,
+                    child: Text(method.value, overflow: TextOverflow.ellipsis),
                   ),
-                ),
-            ],
-          ),
+              ],
+              onChanged: c.busy ? null : (x) => c.setMethod(x ?? 0),
+            ),
+            if (c.configured)
+              TextButton(
+                onPressed: c.busy ? null : c.clearLocation,
+                child: const Text('إزالة الموقع'),
+              ),
+            if (c.snapshot case final s?)
+              Muted(
+                'الموقع الحالي للمواقيت: ${s.location}${s.cached ? ' (محفوظ)' : ''}.',
+              ),
+          ],
         ),
       );
     },
   );
+}
+
+class _CityPicker extends StatefulWidget {
+  const _CityPicker({required this.cities, this.selected});
+  final List<City> cities;
+  final City? selected;
+  @override
+  State<_CityPicker> createState() => _CityPickerState();
+}
+
+class _CityPickerState extends State<_CityPicker> {
+  String query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final needle = searchKey(query);
+    // آخر مدينة محفوظة تظهر أولًا ومعلّمة.
+    final matches = [
+      ?widget.selected,
+      for (final city in widget.cities)
+        if (city.id != widget.selected?.id) city,
+    ].where((x) => searchKey(x.label).contains(needle)).toList();
+    final media = MediaQuery.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: SizedBox(
+        height: media.size.height * 0.6,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SearchBox(
+                label: 'ابحثي عن مدينتك',
+                onChanged: (value) => setState(() => query = value),
+              ),
+            ),
+            if (matches.isEmpty) const Muted('لا توجد نتائج مطابقة.'),
+            Expanded(
+              child: ListView.builder(
+                itemCount: matches.length,
+                itemBuilder: (context, i) {
+                  final city = matches[i];
+                  final chosen = city.id == widget.selected?.id;
+                  return ListTile(
+                    selected: chosen,
+                    title: Text(city.label),
+                    trailing: chosen ? const Icon(Icons.check) : null,
+                    onTap: () => Navigator.of(context).pop(city),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

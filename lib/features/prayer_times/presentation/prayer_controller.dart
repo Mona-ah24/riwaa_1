@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/notifications/prayer_reminders.dart';
+import '../domain/city.dart';
 import '../domain/prayer_times_repository.dart';
 
 class PrayerController extends ChangeNotifier {
@@ -13,39 +14,61 @@ class PrayerController extends ChangeNotifier {
     this._device,
     this._notifier,
     this._prefs, {
+    this.cities = const [],
     DateTime Function()? clock,
     bool? initialReminders,
     Future<void> Function(bool)? saveReminders,
   }) : _clock = clock ?? DateTime.now,
        _saveReminders = saveReminders {
-    city = _prefs?.getString('prayer.city') ?? '';
-    country = _prefs?.getString('prayer.country') ?? '';
-    useGps = _prefs?.getBool('prayer.gps') ?? false;
+    // الإصدار السابق كان يحفظ prayer.gps دون مصدر أو إحداثيات.
+    source =
+        _prefs?.getString('prayer.source') ??
+        ((_prefs?.getBool('prayer.gps') ?? false) ? 'gps' : '');
+    final cityId = _prefs?.getString('prayer.cityId');
+    city = cities.where((x) => x.id == cityId).firstOrNull;
+    _lat = _prefs?.getDouble('prayer.lat');
+    _lng = _prefs?.getDouble('prayer.lng');
     final storedMethod = _prefs?.getInt('prayer.method') ?? 0;
     method = prayerMethods.containsKey(storedMethod) ? storedMethod : 0;
     enabled = initialReminders ?? false;
     _readCache();
   }
+  static const networkMessage =
+      'تعذّر الاتصال لجلب المواقيت، تأكدي من النت وجرّبي مرة ثانية';
   final PrayerTimesRepository _repo;
   final DevicePrayerLocation _device;
   final PrayerReminders _notifier;
   final SharedPreferences? _prefs;
+  final List<City> cities;
   final DateTime Function() _clock;
   final Future<void> Function(bool)? _saveReminders;
-  late String city, country;
-  late bool useGps, enabled;
+
+  /// 'gps' أو 'city'، وفارغ إذا لم يُحدّد موقع.
+  late String source;
+  City? city;
+  double? _lat, _lng;
+  late bool enabled;
   late int method;
   bool busy = false;
+  bool fetchFailed = false;
+  LocationFailure? locationFailure;
   bool _cached = false, _disposed = false;
   Timer? _timer;
   PrayerCalendar? _calendar;
   String? _label;
-  PrayerPlace? _lastPlace;
   String? issue, reminderNote;
   bool get reminderSupported => _notifier.supported;
-  bool get hasCity => city.isNotEmpty && country.isNotEmpty;
-  bool get configured => useGps || hasCity;
-  String get _key => jsonEncode([useGps, city, country, method]);
+  bool get useGps => source == 'gps';
+  bool get configured => source.isNotEmpty;
+  DateTime? get lastUpdated => _calendar?.fetchedAt;
+  // إحداثيات مقرّبة: لا حاجة للدقة هنا، وتكفي لتمييز جدول كل موقع.
+  String get _key => jsonEncode([
+    source,
+    city?.id,
+    _lat?.toStringAsFixed(1),
+    _lng?.toStringAsFixed(1),
+    method,
+  ]);
   DateTime? _lastAttempt;
   PrayerSnapshot? get snapshot => _calendar != null && _label != null
       ? _calendar!.snapshot(
@@ -76,8 +99,7 @@ class PrayerController extends ChangeNotifier {
         _clock().difference(last) < const Duration(minutes: 20)) {
       return;
     }
-    if (useGps ||
-        _calendar == null ||
+    if (_calendar == null ||
         _clock().difference(_calendar!.fetchedAt) > const Duration(hours: 6)) {
       unawaited(refresh());
     } else {
@@ -104,107 +126,160 @@ class PrayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> configure({
-    required bool gps,
-    required String manualCity,
-    required String manualCountry,
-    required int methodId,
-  }) async {
+  /// يحدد الموقع بالجهاز. عند الفشل يبقى الموقع المحفوظ كما هو.
+  Future<void> useCurrentLocation() async {
     if (busy || _disposed) return;
-    final old = _key;
-    useGps = gps;
-    city = manualCity.trim();
-    country = manualCountry.trim();
-    method = prayerMethods.containsKey(methodId) ? methodId : 0;
-    final changed = _key != old;
-    if (changed) {
-      _calendar = null;
-      _cached = false;
-      _label = null;
-      _lastPlace = null;
-    }
-    if (!configured) {
-      // GPS consent can be withdrawn without choosing a city.
-      busy = true;
-      issue = null;
+    busy = true;
+    issue = null;
+    locationFailure = null;
+    fetchFailed = false;
+    _changed();
+    try {
+      final found = await _device.locate(askPermission: true);
+      if (_disposed) return;
+      await _apply(
+        'gps',
+        nearestCity(cities, found.latitude, found.longitude),
+        found.latitude,
+        found.longitude,
+      );
+    } on LocationIssue catch (e) {
+      locationFailure = e.kind;
+      issue = e.message;
+      busy = false;
       _changed();
-      try {
-        if (enabled) {
-          enabled = false;
-          await _safeClear();
-          await _saveReminders?.call(false);
-        }
-        await _prefs?.setBool('prayer.gps', false);
-        await _prefs?.remove('prayer.city');
-        await _prefs?.remove('prayer.country');
-        await _prefs?.setInt('prayer.method', method);
-        await _prefs?.remove('prayer.cache');
-      } catch (_) {
-        issue = 'تعذّر حفظ إعدادات الموقع. حاولي مرة أخرى.';
-      } finally {
-        busy = false;
-        _changed();
-      }
+      return;
+    } catch (e) {
+      debugPrint('Riwaa could not save location: ${e.runtimeType}');
+      issue = 'تعذّر حفظ إعدادات الموقع. حاولي مرة أخرى.';
+      busy = false;
+      _changed();
       return;
     }
-    await refresh(
-      askPermission: gps,
-      saveSettings: true,
-      placeChanged: changed,
-    );
+    busy = false;
+    await refresh();
   }
 
-  Future<void> refresh({
-    bool askPermission = false,
-    bool saveSettings = false,
-    bool placeChanged = false,
-  }) async {
+  Future<void> selectCity(City value) async {
+    if (busy || _disposed) return;
+    busy = true;
+    issue = null;
+    locationFailure = null;
+    _changed();
+    try {
+      await _apply('city', value, value.lat, value.lng);
+    } catch (e) {
+      debugPrint('Riwaa could not save location: ${e.runtimeType}');
+    }
+    busy = false;
+    await refresh();
+  }
+
+  Future<void> setMethod(int value) async {
+    if (busy || _disposed || value == method) return;
+    if (!prayerMethods.containsKey(value)) return;
+    busy = true;
+    issue = null;
+    method = value;
+    _changed();
+    try {
+      await _prefs?.setInt('prayer.method', method);
+      await _reload();
+    } catch (e) {
+      debugPrint('Riwaa could not save method: ${e.runtimeType}');
+    }
+    busy = false;
+    _changed();
+    await refresh();
+  }
+
+  Future<void> clearLocation() async {
+    if (busy || _disposed) return;
+    busy = true;
+    issue = null;
+    locationFailure = null;
+    fetchFailed = false;
+    source = '';
+    city = null;
+    _lat = _lng = null;
+    _calendar = null;
+    _cached = false;
+    _label = null;
+    _changed();
+    try {
+      if (enabled) {
+        enabled = false;
+        await _safeClear();
+        await _saveReminders?.call(false);
+      }
+      for (final key in ['source', 'cityId', 'lat', 'lng', 'cache', 'gps']) {
+        await _prefs?.remove('prayer.$key');
+      }
+    } catch (_) {
+      issue = 'تعذّر حفظ إعدادات الموقع. حاولي مرة أخرى.';
+    } finally {
+      busy = false;
+      _changed();
+    }
+  }
+
+  Future<void> _apply(String from, City? near, double lat, double lng) async {
+    final moved =
+        from != source ||
+        near?.id != city?.id ||
+        _lat == null ||
+        (lat - _lat!).abs() > 0.02 ||
+        (lng - _lng!).abs() > 0.02;
+    source = from;
+    city = near;
+    _lat = lat;
+    _lng = lng;
+    await _persistPlace();
+    if (moved) await _reload();
+  }
+
+  Future<void> _persistPlace() async {
+    await _prefs?.setString('prayer.source', source);
+    await _prefs?.setDouble('prayer.lat', _lat!);
+    await _prefs?.setDouble('prayer.lng', _lng!);
+    if (city == null) {
+      await _prefs?.remove('prayer.cityId');
+    } else {
+      await _prefs?.setString('prayer.cityId', city!.id);
+    }
+  }
+
+  /// بعد تغيّر الموقع أو الطريقة: لا يبقى جدول ولا تذكير للإعداد السابق.
+  Future<void> _reload() async {
+    _calendar = null;
+    _cached = false;
+    _label = null;
+    if (enabled) await _safeClear();
+    _readCache();
+  }
+
+  Future<void> refresh() async {
     if (busy || !configured || _disposed) return;
     busy = true;
     issue = null;
+    locationFailure = null;
+    fetchFailed = false;
     _lastAttempt = _clock();
     _changed();
-    var uncertainPlace = false;
     try {
-      if (saveSettings && _prefs != null) {
-        await _prefs.setString('prayer.city', city);
-        await _prefs.setString('prayer.country', country);
-        await _prefs.setBool('prayer.gps', useGps);
-        await _prefs.setInt('prayer.method', method);
+      if (_lat == null || _lng == null) {
+        final found = await _device.locate(askPermission: false);
+        _lat = found.latitude;
+        _lng = found.longitude;
+        city = nearestCity(cities, found.latitude, found.longitude);
+        await _persistPlace();
       }
-      if (placeChanged && enabled) await _safeClear();
-      PrayerPlace? place;
-      if (useGps) {
-        try {
-          place = await _device.locate(askPermission: askPermission);
-        } on LocationIssue catch (e) {
-          issue = e.message;
-          if (hasCity) {
-            issue = '${e.message} تُستخدم المدينة الاحتياطية.';
-          } else {
-            uncertainPlace = true;
-            rethrow;
-          }
-        }
-      }
-      place ??= PrayerPlace.city(city, country);
-      // Never let an unverified relocation keep sending reminders for a prior
-      // location. Keep only a readable, clearly labeled cache on failure.
-      if (_calendar != null) {
-        final last = _lastPlace;
-        final wasGps = _label == 'موقع الجهاز';
-        uncertainPlace =
-            place.gps != wasGps ||
-            (place.gps &&
-                (last == null ||
-                    !last.gps ||
-                    (place.latitude! - last.latitude!).abs() > 0.02 ||
-                    (place.longitude! - last.longitude!).abs() > 0.02));
-      }
+      final place = useGps
+          ? PrayerPlace.gps(_lat!, _lng!, name: city?.nameAr)
+          : PrayerPlace.city(_lat!, _lng!, name: city?.nameAr);
       final calendar = await _repo.load(place, method, _clock());
       if (_disposed) return;
       _label = place.label;
-      _lastPlace = place;
       _calendar = calendar;
       _cached = false;
       await _prefs?.setString(
@@ -217,21 +292,18 @@ class PrayerController extends ChangeNotifier {
       );
       if (enabled) await _arm(requestPermission: false);
     } on LocationIssue catch (e) {
+      locationFailure = e.kind;
       issue = e.message;
       _cached = _calendar != null;
-      if (uncertainPlace && enabled) {
-        await _safeClear();
-        reminderNote = 'توقفت الجدولة إلى أن يتأكد الموقع.';
-      }
-    } catch (_) {
+    } catch (e) {
+      final reason = e is PrayerFetchException ? e.reason : '${e.runtimeType}';
+      debugPrint('Riwaa prayer times unavailable: $reason');
       _cached = _calendar != null;
-      issue = issue == null
-          ? 'تعذّر تحميل المواقيت. تأكدي من الاتصال أو من اسم المدينة والدولة.'
-          : '$issue تعذّر تحميل المواقيت.';
-      if (enabled && uncertainPlace) {
-        await _safeClear();
-        reminderNote = 'توقفت الجدولة إلى أن تُحدّث المواقيت للموقع الحالي.';
-      } else if (enabled && _calendar == null) {
+      fetchFailed = true;
+      issue = e is FormatException
+          ? 'وصل رد غير متوقع من خدمة المواقيت، جرّبي مرة ثانية'
+          : networkMessage;
+      if (enabled && _calendar == null) {
         reminderNote = 'لا توجد مواقيت متاحة للجدولة.';
       }
     } finally {

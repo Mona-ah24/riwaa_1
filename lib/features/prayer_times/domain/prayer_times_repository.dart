@@ -19,16 +19,14 @@ const prayerMethods = {
 };
 
 class PrayerPlace {
-  const PrayerPlace.city(this.city, this.country)
-    : latitude = null,
-      longitude = null;
-  const PrayerPlace.gps(this.latitude, this.longitude)
-    : city = null,
-      country = null;
-  final String? city, country;
-  final double? latitude, longitude;
-  bool get gps => latitude != null;
-  String get label => gps ? 'موقع الجهاز' : '$city، $country';
+  const PrayerPlace.city(this.latitude, this.longitude, {this.name})
+    : gps = false;
+  const PrayerPlace.gps(this.latitude, this.longitude, {this.name})
+    : gps = true;
+  final double latitude, longitude;
+  final String? name;
+  final bool gps;
+  String get label => name ?? 'موقع الجهاز';
 }
 
 String dateKey(DateTime value) =>
@@ -159,9 +157,25 @@ abstract interface class PrayerTimesRepository {
   void close();
 }
 
+enum LocationFailure { denied, serviceOff, noFix }
+
 class LocationIssue implements Exception {
-  const LocationIssue(this.message);
-  final String message;
+  const LocationIssue(this.kind);
+  final LocationFailure kind;
+  String get message => switch (kind) {
+    LocationFailure.denied =>
+      'إذن الموقع مقفل. افتحي إعدادات الجوال واسمحي للتطبيق بالموقع، أو اختاري مدينتك من القائمة.',
+    LocationFailure.serviceOff =>
+      'خدمة الموقع مقفلة على الجوال. شغّليها أو اختاري مدينتك من القائمة.',
+    LocationFailure.noFix =>
+      'ما قدرنا نحدد موقعك الآن. اختاري مدينتك من القائمة.',
+  };
+}
+
+/// فشل الاتصال بخدمة المواقيت. [reason] للسجل فقط ولا يحوي إحداثيات.
+class PrayerFetchException implements Exception {
+  const PrayerFetchException(this.reason);
+  final String reason;
 }
 
 abstract interface class DevicePrayerLocation {

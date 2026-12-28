@@ -1,0 +1,1 @@
+SimpleMaps (https://simplemaps.com/data/sa-cities , https://simplemaps.com/data/ye-cities) - MIT license.

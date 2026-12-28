@@ -7,6 +7,7 @@ import 'app/app.dart';
 import 'core/database/app_database.dart';
 import 'features/azkar/data/bundled_azkar_repository.dart';
 import 'features/azkar/data/empty_azkar_repository.dart';
+import 'features/prayer_times/data/bundled_cities.dart';
 import 'features/quran/data/tanzil_repository.dart';
 import 'features/settings/data/repositories/drift_settings_repository.dart';
 
@@ -27,6 +28,7 @@ Future<void> main() async {
   final preferences = _load(SharedPreferences.getInstance);
   final quran = _load(() => TanzilRepository.load(rootBundle));
   final azkar = _load(() => BundledAzkarRepository.load(rootBundle));
+  final cities = _load(() => loadCities(rootBundle));
   runApp(
     RiwaaApp(
       repository: repository,
@@ -34,6 +36,7 @@ Future<void> main() async {
       preferences: await preferences,
       quran: await quran,
       azkar: await azkar ?? const EmptyAzkarRepository(),
+      cities: await cities ?? const [],
       activatePrayerRefresh: true,
     ),
   );
