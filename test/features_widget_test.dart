@@ -219,12 +219,13 @@ void main() {
       expect(restoredReader.bookmarks, {'s2'});
       final az = AzkarState(prefs)
         ..favorite('entry-1')
-        ..add('نص شخصي');
+        ..add(text: 'نص شخصي', repeatCount: 3);
       addTearDown(az.dispose);
       final restoredAz = AzkarState(prefs);
       addTearDown(restoredAz.dispose);
       expect(restoredAz.saved('entry-1'), isTrue);
-      expect(restoredAz.personal, ['نص شخصي']);
+      expect(restoredAz.personal.single.text, 'نص شخصي');
+      expect(restoredAz.personal.single.repeatCount, 3);
     },
   );
 }

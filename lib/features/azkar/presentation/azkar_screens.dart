@@ -36,11 +36,6 @@ class _AzkarScreenState extends State<AzkarScreen> {
   int tab = 0;
   String query = '';
 
-  Future<void> _personal() => showDialog<void>(
-    context: context,
-    builder: (context) => _PersonalDialog(state: widget.state),
-  );
-
   @override
   Widget build(BuildContext context) {
     final needle = searchKey(query);
@@ -119,75 +114,13 @@ class _AzkarScreenState extends State<AzkarScreen> {
           title: 'أذكاري الشخصية',
           subtitle: 'نصوصك الخاصة منفصلة عن محتوى المصادر',
           bronze: true,
-          onTap: _personal,
+          onTap: () => context.push('/adhkar/personal'),
         ),
         const SizedBox(height: 8),
         const Muted('المصادر: Seen Arabic وOpenDua، بالرجوع إلى حصن المسلم.'),
       ],
     );
   }
-}
-
-class _PersonalDialog extends StatefulWidget {
-  const _PersonalDialog({required this.state});
-  final AzkarState state;
-  @override
-  State<_PersonalDialog> createState() => _PersonalDialogState();
-}
-
-class _PersonalDialogState extends State<_PersonalDialog> {
-  final input = TextEditingController();
-  @override
-  void dispose() {
-    input.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('أذكاري الشخصية'),
-    scrollable: true,
-    content: ListenableBuilder(
-      listenable: widget.state,
-      builder: (context, _) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Muted(
-            'هذه نصوصك الخاصة، وليست جزءًا من الأذكار المنقولة عن المصادر.',
-          ),
-          TextField(
-            controller: input,
-            maxLength: 400,
-            maxLines: 2,
-            decoration: const InputDecoration(labelText: 'النص الشخصي'),
-          ),
-          OutlinedButton(
-            onPressed: () {
-              widget.state.add(input.text);
-              input.clear();
-            },
-            child: const Text('إضافة'),
-          ),
-          for (final text in widget.state.personal)
-            ListTile(
-              title: Text(text),
-              trailing: IconButton(
-                tooltip: 'إزالة النص',
-                onPressed: () => widget.state.remove(text),
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('إغلاق'),
-      ),
-    ],
-  );
 }
 
 class DhikrCounterScreen extends StatefulWidget {
@@ -246,6 +179,15 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
     listenable: widget.state,
     builder: (context, _) {
       final favoriteList = widget.categoryId == 'favorites';
+      final personalList = widget.categoryId == 'personal';
+      // بلا مرجع: النصوص الشخصية لا تُعرض على أنها مأثورة.
+      final personal = [
+        for (final x in widget.state.personal)
+          Dhikr(id: x.id, text: x.text, target: x.repeatCount),
+      ];
+      final notes = {
+        for (final x in widget.state.personal) x.id: x.description,
+      };
       final category = _categories
           .where((x) => x.$1 == widget.categoryId)
           .firstOrNull;
@@ -254,7 +196,11 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
               for (final cat in _categories)
                 for (final x in widget.repository.items(categoryId: cat.$1))
                   if (widget.state.saved(x.id)) x.id: x,
+              for (final x in personal)
+                if (widget.state.saved(x.id)) x.id: x,
             }.values.toList()
+          : personalList
+          ? personal
           : widget.repository.items(categoryId: widget.categoryId);
       final fromSearch = items.indexWhere((x) => x.id == widget.itemId);
       final active = items.isEmpty
@@ -275,7 +221,11 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
           ? null
           : () => _count(key, target, active, items.length);
       return RiwaaPage(
-        title: favoriteList ? 'المفضلة' : category?.$2 ?? 'عداد الذكر',
+        title: favoriteList
+            ? 'المفضلة'
+            : personalList
+            ? 'أذكاري الشخصية'
+            : category?.$2 ?? 'عداد الذكر',
         children: [
           Panel(
             child: Column(
@@ -309,9 +259,13 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
               icon: Icons.article_outlined,
               title: favoriteList
                   ? 'لا توجد عناصر مفضّلة'
+                  : personalList
+                  ? 'لا توجد أذكار شخصية'
                   : 'نص الذكر غير متوفر',
               detail: favoriteList
                   ? 'أضيفي نصًا من أحد التصنيفات.'
+                  : personalList
+                  ? 'أضيفي ذكرًا من صفحة أذكاري الشخصية.'
                   : 'تعذّر تحميل نصوص هذا التصنيف.',
             )
           else ...[
@@ -343,6 +297,8 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                   ),
                   if (item.reference != null)
                     Muted(item.reference!, align: TextAlign.center),
+                  if (notes[item.id]?.isNotEmpty ?? false)
+                    Muted(notes[item.id]!, align: TextAlign.center),
                 ],
               ),
             ),
@@ -393,7 +349,11 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
             if (target != null)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('انتقال تلقائي عند إكمال العدد المنقول'),
+                title: Text(
+                  notes.containsKey(item.id)
+                      ? 'انتقال تلقائي عند إكمال العدد'
+                      : 'انتقال تلقائي عند إكمال العدد المنقول',
+                ),
                 value: auto,
                 onChanged: (x) {
                   _advance?.cancel();

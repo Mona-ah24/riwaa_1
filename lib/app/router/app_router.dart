@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/azkar/domain/azkar_repository.dart';
 import '../../features/azkar/presentation/azkar_screens.dart';
 import '../../features/azkar/presentation/azkar_state.dart';
+import '../../features/azkar/presentation/personal_azkar_screen.dart';
 import '../../features/prayer_times/presentation/prayer_controller.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
 import '../../features/quran/domain/quran_repository.dart';
@@ -75,6 +76,17 @@ GoRouter createRouter({
               child: AzkarScreen(repository: azkar, state: azkarState),
             ),
             routes: [
+              GoRoute(
+                path: 'personal',
+                parentNavigatorKey: root,
+                builder: (_, _) => Scaffold(
+                  appBar: AppBar(title: const Text('الأذكار والأدعية')),
+                  body: SafeArea(
+                    top: false,
+                    child: PersonalAzkarScreen(state: azkarState),
+                  ),
+                ),
+              ),
               GoRoute(
                 path: 'counter',
                 parentNavigatorKey: root,
