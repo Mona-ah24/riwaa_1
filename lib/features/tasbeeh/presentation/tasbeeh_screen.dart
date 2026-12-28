@@ -95,6 +95,7 @@ class TasbeehScreen extends StatelessWidget {
         Panel(
           color: context.tint,
           padding: EdgeInsets.zero,
+          onTap: session.increment,
           child: CustomPaint(
             painter: GeometricLines(
               context.isDark

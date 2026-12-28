@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -200,20 +202,42 @@ class DhikrCounterScreen extends StatefulWidget {
   final AzkarState state;
   final String categoryId;
   final String? itemId;
+
+  /// مهلة قصيرة تظهر فيها علامة الاكتمال قبل الانتقال.
+  static const advanceDelay = Duration(milliseconds: 600);
   @override
   State<DhikrCounterScreen> createState() => _DhikrCounterScreenState();
 }
 
 class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
   int? index;
-  final Map<String, int> counts = {};
   bool auto = true;
+  Timer? _advance;
+
+  void _goTo(int value) {
+    _advance?.cancel();
+    setState(() => index = value);
+  }
+
+  void _count(String key, int target, int active, int length) {
+    final completed = widget.state.increment(key, target);
+    if (!completed || !auto || active + 1 >= length) return;
+    _advance?.cancel();
+    _advance = Timer(DhikrCounterScreen.advanceDelay, () => _goTo(active + 1));
+  }
+
+  @override
+  void dispose() {
+    _advance?.cancel();
+    super.dispose();
+  }
+
   @override
   void didUpdateWidget(covariant DhikrCounterScreen old) {
     super.didUpdateWidget(old);
     if (widget.categoryId != old.categoryId || widget.itemId != old.itemId) {
+      _advance?.cancel();
       index = null;
-      counts.clear();
     }
   }
 
@@ -240,9 +264,16 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
               items.length - 1,
             );
       final item = items.isEmpty ? null : items[active];
-      final count = counts[item?.id] ?? 0;
       final target = item?.target;
+      // العدّ محفوظ لكل تصنيف، لأن الصباح والمساء يشتركان في معرّفات.
+      final key = '${widget.categoryId}/${item?.id}';
+      final count = target == null
+          ? 0
+          : widget.state.count(key).clamp(0, target);
       final atTarget = target != null && count >= target;
+      final increment = target == null || atTarget
+          ? null
+          : () => _count(key, target, active, items.length);
       return RiwaaPage(
         title: favoriteList ? 'المفضلة' : category?.$2 ?? 'عداد الذكر',
         children: [
@@ -285,6 +316,7 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
             )
           else ...[
             Panel(
+              onTap: increment,
               child: Column(
                 children: [
                   Align(
@@ -298,7 +330,10 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                             ? Icons.favorite
                             : Icons.favorite_border,
                       ),
-                      onPressed: () => widget.state.favorite(item.id),
+                      onPressed: () {
+                        _advance?.cancel();
+                        widget.state.favorite(item.id);
+                      },
                     ),
                   ),
                   Text(
@@ -311,29 +346,20 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            CountRing(
-              value: arabicNumber(count),
-              label: target == null ? 'التكرار' : 'من ${arabicNumber(target)}',
-              color: context.brand,
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              icon: const Icon(Icons.add),
-              label: const Text('احسبي تكرارًا'),
-              onPressed: atTarget
-                  ? null
-                  : () => setState(() {
-                      counts[item.id] = count + 1;
-                      if (auto &&
-                          target != null &&
-                          count + 1 >= target &&
-                          active + 1 < items.length) {
-                        index = active + 1;
-                        counts.remove(items[active + 1].id);
-                      }
-                    }),
-            ),
+            if (target != null) ...[
+              const SizedBox(height: 12),
+              CountRing(
+                value: arabicNumber(count),
+                label: 'من ${arabicNumber(target)}',
+                color: context.brand,
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                icon: Icon(atTarget ? Icons.check : Icons.add),
+                label: Text(atTarget ? 'اكتمل' : 'احسبي تكرارًا'),
+                onPressed: increment,
+              ),
+            ],
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
@@ -342,30 +368,38 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
               children: [
                 OutlinedButton(
                   onPressed: active > 0
-                      ? () => setState(() => index = active - 1)
+                      ? () => _goTo(active - 1)
                       : null,
                   child: const Text('السابق'),
                 ),
-                OutlinedButton(
-                  onPressed: count > 0
-                      ? () => setState(() => counts[item.id] = 0)
-                      : null,
-                  child: const Text('تصفير العداد'),
-                ),
+                if (target != null)
+                  OutlinedButton(
+                    onPressed: count > 0
+                        ? () {
+                            _advance?.cancel();
+                            widget.state.resetCount(key);
+                          }
+                        : null,
+                    child: const Text('تصفير العداد'),
+                  ),
                 OutlinedButton(
                   onPressed: active + 1 < items.length
-                      ? () => setState(() => index = active + 1)
+                      ? () => _goTo(active + 1)
                       : null,
                   child: const Text('التالي'),
                 ),
               ],
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('انتقال تلقائي عند إكمال العدد المنقول'),
-              value: auto,
-              onChanged: (x) => setState(() => auto = x),
-            ),
+            if (target != null)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('انتقال تلقائي عند إكمال العدد المنقول'),
+                value: auto,
+                onChanged: (x) {
+                  _advance?.cancel();
+                  setState(() => auto = x);
+                },
+              ),
           ],
         ],
       );
