@@ -1,0 +1,374 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/text_search.dart';
+import '../../../core/theme/riwaa_theme.dart';
+import '../../../core/widgets/riwaa_widgets.dart';
+import '../domain/azkar_repository.dart';
+import 'azkar_state.dart';
+
+const _categories = <(String, String, IconData)>[
+  ('morning', 'أذكار الصباح', Icons.light_mode_outlined),
+  ('evening', 'أذكار المساء', Icons.dark_mode_outlined),
+  ('sleep', 'أذكار النوم', Icons.bedtime_outlined),
+  ('after-prayer', 'أذكار بعد الصلاة', Icons.mosque_outlined),
+  ('wake', 'أدعية الاستيقاظ', Icons.wb_twilight_outlined),
+  ('worry', 'أدعية الهم والحزن', Icons.volunteer_activism_outlined),
+  ('fast', 'دعاء الإفطار', Icons.nightlight_outlined),
+  ('eat', 'دعاء بعد الطعام', Icons.restaurant_outlined),
+];
+String _uri(String category, [String? item]) => Uri(
+  path: '/adhkar/counter',
+  queryParameters: {'category': category, 'item': ?item},
+).toString();
+
+class AzkarScreen extends StatefulWidget {
+  const AzkarScreen({super.key, required this.repository, required this.state});
+  final AzkarRepository repository;
+  final AzkarState state;
+  @override
+  State<AzkarScreen> createState() => _AzkarScreenState();
+}
+
+class _AzkarScreenState extends State<AzkarScreen> {
+  int tab = 0;
+  String query = '';
+
+  Future<void> _personal() => showDialog<void>(
+    context: context,
+    builder: (context) => _PersonalDialog(state: widget.state),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final needle = searchKey(query);
+    final visible = tab == 0 ? _categories.take(4) : _categories.skip(4);
+    final filtered = visible.where(
+      (item) => searchKey(item.$2).contains(needle),
+    );
+    final results = [
+      for (final cat in visible)
+        for (final item in widget.repository.items(categoryId: cat.$1))
+          if (needle.isNotEmpty && searchKey(item.text).contains(needle))
+            (cat, item),
+    ];
+    return RiwaaPage(
+      title: 'الأذكار والأدعية',
+      caption: 'تصفّحي التصنيفات أو ابحثي في النص',
+      children: [
+        SearchBox(
+          label: 'ابحثي في التصنيف أو النص',
+          onChanged: (x) => setState(() => query = x),
+        ),
+        const SizedBox(height: 8),
+        ChoiceStrip(
+          labels: const ['الأذكار', 'الأدعية'],
+          index: tab,
+          onChanged: (i) => setState(() => tab = i),
+        ),
+        const SectionTitle('التصنيفات'),
+        TileGrid(
+          tiles: [
+            for (final cat in filtered)
+              FeatureTile(
+                icon: cat.$3,
+                title: cat.$2,
+                subtitle:
+                    '${arabicNumber(widget.repository.items(categoryId: cat.$1).length)} نص',
+                bronze: cat.$1 == 'morning' || cat.$1 == 'after-prayer',
+                onTap: () => context.push(_uri(cat.$1)),
+              ),
+          ],
+        ),
+        if (needle.isNotEmpty) ...[
+          const SectionTitle('نتائج في النصوص'),
+          if (results.isEmpty) const Muted('لا توجد نتائج مطابقة.'),
+          for (final res in results)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Panel(
+                onTap: () => context.push(_uri(res.$1.$1, res.$2.id)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      res.$1.$2,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      res.$2.text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+        const SectionTitle('مساحتك الشخصية'),
+        RowPanel(
+          icon: Icons.favorite_border,
+          title: 'المفضلة',
+          onTap: () => context.push(_uri('favorites')),
+        ),
+        const SizedBox(height: 8),
+        RowPanel(
+          icon: Icons.add,
+          title: 'أذكاري الشخصية',
+          subtitle: 'نصوصك الخاصة منفصلة عن محتوى المصادر',
+          bronze: true,
+          onTap: _personal,
+        ),
+        const SizedBox(height: 8),
+        const Muted('المصادر: Seen Arabic وOpenDua، بالرجوع إلى حصن المسلم.'),
+      ],
+    );
+  }
+}
+
+class _PersonalDialog extends StatefulWidget {
+  const _PersonalDialog({required this.state});
+  final AzkarState state;
+  @override
+  State<_PersonalDialog> createState() => _PersonalDialogState();
+}
+
+class _PersonalDialogState extends State<_PersonalDialog> {
+  final input = TextEditingController();
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('أذكاري الشخصية'),
+    scrollable: true,
+    content: ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Muted(
+            'هذه نصوصك الخاصة، وليست جزءًا من الأذكار المنقولة عن المصادر.',
+          ),
+          TextField(
+            controller: input,
+            maxLength: 400,
+            maxLines: 2,
+            decoration: const InputDecoration(labelText: 'النص الشخصي'),
+          ),
+          OutlinedButton(
+            onPressed: () {
+              widget.state.add(input.text);
+              input.clear();
+            },
+            child: const Text('إضافة'),
+          ),
+          for (final text in widget.state.personal)
+            ListTile(
+              title: Text(text),
+              trailing: IconButton(
+                tooltip: 'إزالة النص',
+                onPressed: () => widget.state.remove(text),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('إغلاق'),
+      ),
+    ],
+  );
+}
+
+class DhikrCounterScreen extends StatefulWidget {
+  const DhikrCounterScreen({
+    super.key,
+    required this.repository,
+    required this.state,
+    required this.categoryId,
+    this.itemId,
+  });
+  final AzkarRepository repository;
+  final AzkarState state;
+  final String categoryId;
+  final String? itemId;
+  @override
+  State<DhikrCounterScreen> createState() => _DhikrCounterScreenState();
+}
+
+class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
+  int? index;
+  final Map<String, int> counts = {};
+  bool auto = true;
+  @override
+  void didUpdateWidget(covariant DhikrCounterScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.categoryId != old.categoryId || widget.itemId != old.itemId) {
+      index = null;
+      counts.clear();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.state,
+    builder: (context, _) {
+      final favoriteList = widget.categoryId == 'favorites';
+      final category = _categories
+          .where((x) => x.$1 == widget.categoryId)
+          .firstOrNull;
+      final items = favoriteList
+          ? {
+              for (final cat in _categories)
+                for (final x in widget.repository.items(categoryId: cat.$1))
+                  if (widget.state.saved(x.id)) x.id: x,
+            }.values.toList()
+          : widget.repository.items(categoryId: widget.categoryId);
+      final fromSearch = items.indexWhere((x) => x.id == widget.itemId);
+      final active = items.isEmpty
+          ? 0
+          : (index ?? (fromSearch < 0 ? 0 : fromSearch)).clamp(
+              0,
+              items.length - 1,
+            );
+      final item = items.isEmpty ? null : items[active];
+      final count = counts[item?.id] ?? 0;
+      final target = item?.target;
+      final atTarget = target != null && count >= target;
+      return RiwaaPage(
+        title: favoriteList ? 'المفضلة' : category?.$2 ?? 'عداد الذكر',
+        children: [
+          Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'تقدّم التصنيف',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Muted(
+                  item == null
+                      ? 'لا توجد نصوص هنا'
+                      : '${arabicNumber(active + 1)} من ${arabicNumber(items.length)}',
+                ),
+                const SizedBox(height: 7),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: LinearProgressIndicator(
+                    value: item == null ? 0 : (active + 1) / items.length,
+                    minHeight: 5,
+                    backgroundColor: context.tint,
+                    color: context.brand,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 9),
+          if (item == null)
+            EmptyPanel(
+              icon: Icons.article_outlined,
+              title: favoriteList
+                  ? 'لا توجد عناصر مفضّلة'
+                  : 'نص الذكر غير متوفر',
+              detail: favoriteList
+                  ? 'أضيفي نصًا من أحد التصنيفات.'
+                  : 'تعذّر تحميل نصوص هذا التصنيف.',
+            )
+          else ...[
+            Panel(
+              child: Column(
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: IconButton(
+                      tooltip: widget.state.saved(item.id)
+                          ? 'إزالة من المفضلة'
+                          : 'إضافة للمفضلة',
+                      icon: Icon(
+                        widget.state.saved(item.id)
+                            ? Icons.favorite
+                            : Icons.favorite_border,
+                      ),
+                      onPressed: () => widget.state.favorite(item.id),
+                    ),
+                  ),
+                  Text(
+                    item.text,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 23, height: 1.9),
+                  ),
+                  if (item.reference != null)
+                    Muted(item.reference!, align: TextAlign.center),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            CountRing(
+              value: arabicNumber(count),
+              label: target == null ? 'التكرار' : 'من ${arabicNumber(target)}',
+              color: context.brand,
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('احسبي تكرارًا'),
+              onPressed: atTarget
+                  ? null
+                  : () => setState(() {
+                      counts[item.id] = count + 1;
+                      if (auto &&
+                          target != null &&
+                          count + 1 >= target &&
+                          active + 1 < items.length) {
+                        index = active + 1;
+                        counts.remove(items[active + 1].id);
+                      }
+                    }),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                OutlinedButton(
+                  onPressed: active > 0
+                      ? () => setState(() => index = active - 1)
+                      : null,
+                  child: const Text('السابق'),
+                ),
+                OutlinedButton(
+                  onPressed: count > 0
+                      ? () => setState(() => counts[item.id] = 0)
+                      : null,
+                  child: const Text('تصفير العداد'),
+                ),
+                OutlinedButton(
+                  onPressed: active + 1 < items.length
+                      ? () => setState(() => index = active + 1)
+                      : null,
+                  child: const Text('التالي'),
+                ),
+              ],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('انتقال تلقائي عند إكمال العدد المنقول'),
+              value: auto,
+              onChanged: (x) => setState(() => auto = x),
+            ),
+          ],
+        ],
+      );
+    },
+  );
+}

@@ -1,0 +1,4 @@
+OpenDua dataset v0.0.5 (https://opendua.org), by Ihsan Labs at the Human Development Fund. Based on Hisn al-Muslim by Sa'id ibn Ali ibn Wahf al-Qahtani. OpenDua editorial text, dataset structure and the recitation by Muhammad Jumah are licensed CC BY 4.0. OpenDua makes no ownership claim over the underlying religious texts.
+Dataset: https://opendua.org/downloads
+Licence: https://creativecommons.org/licenses/by/4.0/
+Riwaa selects individual invocations from some chapters and repackages Arabic text and source numbers, without translation, editorial prose or recitation audio.

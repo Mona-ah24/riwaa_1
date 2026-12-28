@@ -1,0 +1,228 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:riwaa_app/features/quran/presentation/reading_preferences.dart';
+import 'package:riwaa_app/app/app.dart';
+import 'package:riwaa_app/features/azkar/data/bundled_azkar_repository.dart';
+import 'package:riwaa_app/features/azkar/presentation/azkar_screens.dart';
+import 'package:riwaa_app/features/azkar/presentation/azkar_state.dart';
+import 'package:riwaa_app/app/home/home_page.dart';
+import 'package:riwaa_app/features/prayer_times/data/aladhan_repository.dart';
+import 'package:riwaa_app/features/prayer_times/presentation/prayer_times_screen.dart';
+import 'package:riwaa_app/features/quran/presentation/quran_screens.dart';
+import 'package:riwaa_app/features/quran/presentation/reading_state.dart';
+import 'package:riwaa_app/features/settings/presentation/pages/settings_page.dart';
+import 'package:riwaa_app/features/settings/domain/entities/app_settings.dart';
+import 'package:riwaa_app/features/settings/domain/repositories/settings_repository.dart';
+import 'package:riwaa_app/features/tasbeeh/presentation/tasbeeh_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'quran_test.dart' show loadQuran;
+
+class _Settings implements SettingsRepository {
+  @override
+  Future<AppSettings> load() async => const AppSettings();
+  @override
+  Future<void> saveTheme(AppThemePreference theme) async {}
+  @override
+  Future<void> saveReminders(bool enabled) async {}
+}
+
+Future<void> start(
+  WidgetTester tester, {
+  double width = 390,
+  double textScale = 1,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(width, 844);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  final azkar = await tester.runAsync(
+    () => BundledAzkarRepository.load(rootBundle),
+  );
+  await tester.pumpWidget(
+    RiwaaApp(
+      repository: _Settings(),
+      initial: const AppSettings(),
+      quran: loadQuran(),
+      azkar: azkar!,
+      prayerRepository: AlAdhanRepository(
+        MockClient((_) async => http.Response('unexpected request', 500)),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> open(WidgetTester tester, String text) async {
+  final target = find.text(text).last;
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets(
+    'all eight screens open in RTL and show real content or an honest unset state',
+    (tester) async {
+      await start(tester);
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.byType(HomePage))),
+        TextDirection.rtl,
+      );
+      expect(
+        tester.getCenter(find.text('الرئيسية').last).dx,
+        greaterThan(tester.getCenter(find.text('المواقيت').last).dx),
+      );
+      await open(tester, 'المصحف');
+      expect(find.byType(QuranIndexScreen), findsOneWidget);
+      expect(find.text('سورة البقرة'), findsWidgets);
+      await open(tester, 'فتح القارئ');
+      expect(find.byType(QuranReaderScreen), findsOneWidget);
+      expect(
+        find.text('بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('التالي'));
+      await tester.pumpAndSettle();
+      expect(find.text('الٓمٓ'), findsOneWidget);
+      expect(
+        find.text('بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('حفظ علامة قراءة'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('إزالة علامة القراءة'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(QuranIndexScreen), findsOneWidget);
+      await open(tester, 'الرئيسية');
+      await open(tester, 'متابعة القراءة');
+      expect(find.byType(QuranReaderScreen), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await open(tester, 'الأذكار');
+      expect(find.byType(AzkarScreen), findsOneWidget);
+      await open(tester, 'أذكار الصباح');
+      expect(find.byType(DhikrCounterScreen), findsOneWidget);
+      expect(find.textContaining('أَعُوذُ بِاللَّهِ'), findsWidgets);
+      await tester.tap(find.byTooltip('إضافة للمفضلة'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('إزالة من المفضلة'), findsOneWidget);
+      await open(tester, 'احسبي تكرارًا');
+      expect(find.text('٢ من ٢٥'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await open(tester, 'الأدعية');
+      expect(find.text('أدعية الاستيقاظ'), findsOneWidget);
+      await open(tester, 'السبحة');
+      expect(find.byType(TasbeehScreen), findsOneWidget);
+      await open(tester, 'تسبيح');
+      await open(tester, 'تسبيح');
+      expect(find.text('٢'), findsOneWidget);
+      await open(tester, 'المواقيت');
+      expect(find.byType(PrayerTimesScreen), findsOneWidget);
+      expect(find.text('المواقيت غير متوفرة'), findsOneWidget);
+      await open(tester, 'تغيير الموقع');
+      expect(find.byType(SettingsPage), findsOneWidget);
+      final settingsScroll = find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('استخدام موقع الجهاز'),
+        120,
+        scrollable: settingsScroll,
+      );
+      expect(find.text('استخدام موقع الجهاز'), findsOneWidget);
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.widgetWithText(SwitchListTile, 'تذكيرات الصلاة'),
+            )
+            .value,
+        isFalse,
+      );
+      await tester.scrollUntilVisible(
+        find.text('داكن'),
+        -150,
+        scrollable: settingsScroll,
+      );
+      await open(tester, 'داكن');
+      expect(
+        Theme.of(tester.element(find.byType(SettingsPage))).brightness,
+        Brightness.dark,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('320 px with enlarged Arabic text does not overflow', (
+    tester,
+  ) async {
+    await start(tester, width: 320, textScale: 1.55);
+    for (final tab in ['المصحف', 'الأذكار', 'السبحة', 'المواقيت', 'الرئيسية']) {
+      await open(tester, tab);
+      expect(tester.takeException(), isNull, reason: tab);
+    }
+    await open(tester, 'المصحف');
+    await open(tester, 'فتح القارئ');
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await open(tester, 'المواقيت');
+    await open(tester, 'تغيير الموقع');
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+    'persistence restores reading size, count, latest position and azkar preferences',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final session = TasbeehSession(prefs);
+      session.increment();
+      session.increment();
+      session.select(1);
+      session.increment();
+      session.dispose();
+      final restored = TasbeehSession(prefs);
+      addTearDown(restored.dispose);
+      expect(restored.selected, 1);
+      expect(restored.count, 1);
+      restored.select(0);
+      expect(restored.count, 2);
+      restored.reset();
+      expect(restored.count, 0);
+      final design = ReadingPreferences(prefs)..readingSize = 33;
+      addTearDown(design.dispose);
+      final restoredDesign = ReadingPreferences(prefs);
+      addTearDown(restoredDesign.dispose);
+      expect(restoredDesign.readingSize, 33);
+      final reader = ReadingState(prefs)
+        ..opened('a72')
+        ..toggle('s2');
+      addTearDown(reader.dispose);
+      final restoredReader = ReadingState(prefs);
+      addTearDown(restoredReader.dispose);
+      expect(restoredReader.last, 'a72');
+      expect(restoredReader.bookmarks, {'s2'});
+      final az = AzkarState(prefs)
+        ..favorite('entry-1')
+        ..add('نص شخصي');
+      addTearDown(az.dispose);
+      final restoredAz = AzkarState(prefs);
+      addTearDown(restoredAz.dispose);
+      expect(restoredAz.saved('entry-1'), isTrue);
+      expect(restoredAz.personal, ['نص شخصي']);
+    },
+  );
+}

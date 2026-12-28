@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.155" android:scaleY="0.155" android:translateX="15.25" android:translateY="14.32">
+        <path android:pathData="M 378 102 C 382 102 384 105 382 109 C 366 140 367 168 366 195 C 364 260 331 303 264 316 Q 263 316 263.2 315 C 274 271 296 226 325 189 Q 327 186 325 187 C 284 215 249 263 230 311 Q 229 313 227 312 C 180 297 153 253 156 214 C 161 151 237 102 378 102 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="153.0" android:startY="102.0" android:endX="250.0" android:endY="316.0" android:startColor="#78948A" android:endColor="#3E635B" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M 124.5 242.5 C 125 240 128.5 240 129 243 C 136 274 154 300 180 321 C 245 374 337 365 389 311 C 391 309 394 311 393 313.5 C 368 371 315 408 251 409 C 166 410 102 338 121 254 Q 122 247 124.5 242.5 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="102.0" android:startY="240.0" android:endX="312.2" android:endY="410.0" android:startColor="#C1A477" android:endColor="#A98250" />
+            </aapt:attr>
+        </path>
+    </group>
+</vector>
