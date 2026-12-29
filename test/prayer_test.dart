@@ -10,6 +10,7 @@ import 'package:riwaa_app/core/notifications/prayer_reminders.dart';
 import 'package:riwaa_app/app/theme/app_theme.dart';
 import 'package:riwaa_app/features/prayer_times/data/aladhan_repository.dart';
 import 'package:riwaa_app/features/prayer_times/presentation/location_form.dart';
+import 'package:riwaa_app/features/prayer_times/presentation/prayer_times_screen.dart';
 import 'package:riwaa_app/features/prayer_times/data/bundled_cities.dart';
 import 'package:riwaa_app/features/prayer_times/domain/city.dart';
 import 'package:riwaa_app/features/prayer_times/domain/prayer_times_repository.dart';
@@ -222,6 +223,68 @@ void main() {
         reason: city.id,
       );
     }
+  });
+
+  test('12-hour clock and countdown use Arabic digits', () {
+    expect(formatTime12('16:35'), '٤:٣٥ م');
+    expect(formatTime12('00:05'), '١٢:٠٥ ص');
+    expect(formatTime12('12:00'), '١٢:٠٠ م');
+    expect(formatCountdown(const Duration(milliseconds: 400)), '٠٠:٠٠:٠١');
+    expect(
+      formatCountdown(const Duration(hours: 5, minutes: 7, seconds: 9)),
+      '٠٥:٠٧:٠٩',
+    );
+  });
+
+  testWidgets('countdown ticks, rolls over, and stops when hidden', (
+    tester,
+  ) async {
+    // الفجر 05:37 بتوقيت الرياض = 02:37 بتوقيت UTC.
+    var now = DateTime.utc(2026, 12, 26, 2, 36, 58);
+    final c = PrayerController(
+      AlAdhanRepository(MockClient((req) async => reply(req))),
+      Device(),
+      Reminders(),
+      null,
+      cities: const [jeddah],
+      clock: () => now,
+    );
+    addTearDown(c.dispose);
+    await tester.runAsync(() => c.selectCity(jeddah));
+
+    Widget screen({required bool visible}) => MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(
+        body: TickerMode(
+          enabled: visible,
+          child: PrayerTimesScreen(controller: c),
+        ),
+      ),
+    );
+    Future<void> advance(Duration by) async {
+      now = now.add(by);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    }
+
+    await tester.pumpWidget(screen(visible: true));
+    expect(find.text('متبقي ٠٠:٠٠:٠٢'), findsOneWidget);
+    await advance(const Duration(seconds: 1));
+    expect(find.text('متبقي ٠٠:٠٠:٠١'), findsOneWidget);
+
+    // بعد الفجر بثانية: العدّ للظهر.
+    await advance(const Duration(seconds: 2));
+    expect(find.text('متبقي ٠٦:٤٦:٥٩'), findsOneWidget);
+
+    await tester.pumpWidget(screen(visible: false));
+    await advance(const Duration(seconds: 30));
+    expect(find.text('متبقي ٠٦:٤٦:٥٩'), findsOneWidget);
+
+    // بعد منتصف الليل في الرياض: المتبقي لفجر اليوم الجديد.
+    now = DateTime.utc(2026, 12, 26, 21, 30);
+    await tester.pumpWidget(screen(visible: true));
+    await advance(Duration.zero);
+    expect(find.text('متبقي ٠٥:٠٧:٠٠'), findsOneWidget);
   });
 
   test('source and city are restored; city choice replaces GPS', () async {

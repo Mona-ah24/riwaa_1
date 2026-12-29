@@ -7,12 +7,20 @@ import '../../../../core/widgets/riwaa_widgets.dart';
 import '../../../prayer_times/presentation/location_form.dart';
 import '../../../prayer_times/presentation/prayer_controller.dart';
 import '../../../quran/presentation/reading_preferences.dart';
+import '../../../reminders/presentation/azkar_reminder_controller.dart';
+import '../../../reminders/presentation/azkar_reminder_settings.dart';
 
 import '../../domain/entities/app_settings.dart';
 import '../cubit/settings_cubit.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, required this.prayers, required this.reading});
+  const SettingsPage({
+    super.key,
+    required this.prayers,
+    required this.reading,
+    required this.azkarReminders,
+  });
+  final AzkarReminderController azkarReminders;
   final PrayerController prayers;
   final ReadingPreferences reading;
 
@@ -79,6 +87,10 @@ class SettingsPage extends StatelessWidget {
           const Text('الموقع ومواقيت الصلاة'),
           const SizedBox(height: 8),
           LocationForm(controller: prayers),
+          const SizedBox(height: 16),
+          const Text('تذكيرات الأذكار'),
+          const SizedBox(height: 8),
+          AzkarReminderSettings(controller: azkarReminders),
           const SizedBox(height: 16),
           const Text('حجم خط المصحف'),
           ListenableBuilder(

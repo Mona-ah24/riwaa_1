@@ -61,6 +61,10 @@ class PrayerController extends ChangeNotifier {
   bool get useGps => source == 'gps';
   bool get configured => source.isNotEmpty;
   DateTime? get lastUpdated => _calendar?.fetchedAt;
+  Duration? get timeLeft => _calendar?.timeLeft(_clock());
+
+  /// يعيد رسم المواقيت عند حلول صلاة أو يوم جديد، دون طلب من الشبكة.
+  void refreshDisplay() => _changed();
   // إحداثيات مقرّبة: لا حاجة للدقة هنا، وتكفي لتمييز جدول كل موقع.
   String get _key => jsonEncode([
     source,
@@ -90,6 +94,13 @@ class PrayerController extends ChangeNotifier {
       }
     });
     resume();
+    // ينقل التذكيرات المجدولة سابقًا إلى القناة الحالية.
+    if (enabled && _calendar != null && !busy) unawaited(_rearm());
+  }
+
+  Future<void> _rearm() async {
+    await _arm(requestPermission: false);
+    _changed();
   }
 
   void resume() {

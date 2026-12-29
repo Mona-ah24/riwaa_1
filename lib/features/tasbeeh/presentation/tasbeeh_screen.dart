@@ -36,6 +36,9 @@ class TasbeehSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// التالية (1) أو السابقة (-1) مع الدوران بين طرفي القائمة.
+  void step(int by) => select((_selected + by) % phrases.length);
+
   void increment() {
     _counts[_selected]++;
     _prefs?.setInt('tasbeeh.count.$_selected', count);
@@ -49,9 +52,28 @@ class TasbeehSession extends ChangeNotifier {
   }
 }
 
-class TasbeehScreen extends StatelessWidget {
+class TasbeehScreen extends StatefulWidget {
   const TasbeehScreen({super.key, required this.session});
   final TasbeehSession session;
+  @override
+  State<TasbeehScreen> createState() => _TasbeehScreenState();
+}
+
+class _TasbeehScreenState extends State<TasbeehScreen> {
+  TasbeehSession get session => widget.session;
+  double _dragged = 0;
+
+  /// جهة دخول البطاقة: 1 من اليمين، -1 من اليسار، 0 بلا حركة.
+  int _direction = 0;
+
+  void _swipeEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final movement = velocity.abs() > 300 ? velocity : _dragged;
+    if (movement.abs() < 50) return;
+    // السحب لليسار = التالي.
+    _direction = movement < 0 ? 1 : -1;
+    session.step(_direction);
+  }
 
   Future<void> _choose(BuildContext context) async {
     final selection = await showModalBottomSheet<int>(
@@ -74,7 +96,10 @@ class TasbeehScreen extends StatelessWidget {
         ),
       ),
     );
-    if (selection != null && context.mounted) session.select(selection);
+    if (selection != null && context.mounted) {
+      _direction = 0;
+      session.select(selection);
+    }
   }
 
   @override
@@ -92,35 +117,51 @@ class TasbeehScreen extends StatelessWidget {
           trailing: const Icon(Icons.expand_more, size: 20),
         ),
         const SizedBox(height: 9),
-        Panel(
-          color: context.tint,
-          padding: EdgeInsets.zero,
-          onTap: session.increment,
-          child: CustomPaint(
-            painter: GeometricLines(
-              context.isDark
-                  ? RiwaaColors.sage.withAlpha(70)
-                  : RiwaaColors.sage.withAlpha(66),
+        GestureDetector(
+          onHorizontalDragStart: (_) => _dragged = 0,
+          onHorizontalDragUpdate: (details) =>
+              _dragged += details.primaryDelta ?? 0,
+          onHorizontalDragEnd: _swipeEnd,
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey(session.selected),
+            tween: Tween(begin: _direction * 0.25, end: 0),
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            builder: (context, offset, child) => FractionalTranslation(
+              translation: Offset(offset, 0),
+              child: child,
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(19),
-              child: Column(
-                children: [
-                  const Muted('التسبيحة الحالية'),
-                  Text(
-                    TasbeehSession.phrases[session.selected],
-                    textAlign: TextAlign.center,
-                    style: context.ui.textTheme.headlineSmall?.copyWith(
-                      color: context.ink,
-                    ),
+            child: Panel(
+              color: context.tint,
+              padding: EdgeInsets.zero,
+              onTap: session.increment,
+              child: CustomPaint(
+                painter: GeometricLines(
+                  context.isDark
+                      ? RiwaaColors.sage.withAlpha(70)
+                      : RiwaaColors.sage.withAlpha(66),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(19),
+                  child: Column(
+                    children: [
+                      const Muted('التسبيحة الحالية'),
+                      Text(
+                        TasbeehSession.phrases[session.selected],
+                        textAlign: TextAlign.center,
+                        style: context.ui.textTheme.headlineSmall?.copyWith(
+                          color: context.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 13),
+                      CountRing(
+                        value: arabicNumber(session.count),
+                        label: 'مرة',
+                        color: context.brand,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 13),
-                  CountRing(
-                    value: arabicNumber(session.count),
-                    label: 'مرة',
-                    color: context.brand,
-                  ),
-                ],
+                ),
               ),
             ),
           ),

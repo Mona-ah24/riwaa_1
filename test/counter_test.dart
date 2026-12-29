@@ -213,4 +213,32 @@ void main() {
       }
     });
   }
+
+  testWidgets('السحب يتنقل بين التسبيحات ويدور ويحفظ العدّ', (tester) async {
+    final session = TasbeehSession();
+    addTearDown(session.dispose);
+    await show(tester, TasbeehScreen(session: session));
+    final last = TasbeehSession.phrases.length - 1;
+
+    Future<void> swipe(double dx) async {
+      await tester.fling(find.text('التسبيحة الحالية'), Offset(dx, 0), 1000);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(tester, 'تسبيح');
+    await swipe(-200); // لليسار: التالية
+    expect(session.selected, 1);
+    expect(session.count, 0);
+
+    await swipe(200);
+    expect(session.selected, 0);
+    expect(session.count, 1);
+
+    await swipe(200); // من الأولى إلى الأخيرة
+    expect(session.selected, last);
+    expect(find.text(TasbeehSession.phrases[last]), findsOneWidget);
+    await swipe(-200);
+    expect(session.selected, 0);
+    expect(session.count, 1);
+  });
 }

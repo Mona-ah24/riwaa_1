@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -15,17 +17,46 @@ const _icons = {
   Prayer.isha: Icons.dark_mode_outlined,
 };
 
-String _stamp(DateTime d) {
-  final minute = d.minute < 10
-      ? '${arabicNumber(0)}${arabicNumber(d.minute)}'
-      : arabicNumber(d.minute);
-  return '${arabicNumber(d.day)}/${arabicNumber(d.month)}/${arabicNumber(d.year)}، '
-      '${arabicNumber(d.hour)}:$minute';
+String _two(int value) =>
+    '${value < 10 ? arabicNumber(0) : ''}${arabicNumber(value)}';
+
+/// يحوّل «16:35» إلى «٤:٣٥ م».
+String formatTime12(String clock) {
+  final parts = clock.split(':');
+  final hour = int.parse(parts[0]);
+  final shown = hour % 12 == 0 ? 12 : hour % 12;
+  return '${arabicNumber(shown)}:${_two(int.parse(parts[1]))} '
+      '${hour < 12 ? 'ص' : 'م'}';
 }
 
+/// ساعات:دقائق:ثوانٍ، بتقريب جزء الثانية للأعلى.
+String formatCountdown(Duration left) {
+  final total = left.isNegative
+      ? 0
+      : (left.inMicroseconds / Duration.microsecondsPerSecond).ceil();
+  return '${_two(total ~/ 3600)}:${_two(total ~/ 60 % 60)}:${_two(total % 60)}';
+}
+
+/// «2026-12-29» بأرقام عربية، مع «/» حتى لا ينعكس ترتيبه في النص العربي.
+String _arabicDate(String date) =>
+    date.split('-').map((part) {
+      final value = int.tryParse(part);
+      return value == null ? part : arabicNumber(value);
+    }).join('/');
+
+String _stamp(DateTime d) =>
+    '${arabicNumber(d.day)}/${arabicNumber(d.month)}/${arabicNumber(d.year)}، '
+    '${formatTime12('${d.hour}:${d.minute}')}';
+
 class NextPrayerCard extends StatelessWidget {
-  const NextPrayerCard({super.key, required this.snapshot, this.onTap});
+  const NextPrayerCard({
+    super.key,
+    required this.snapshot,
+    required this.controller,
+    this.onTap,
+  });
   final PrayerSnapshot? snapshot;
+  final PrayerController controller;
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
@@ -61,23 +92,28 @@ class NextPrayerCard extends StatelessWidget {
                           : '${snapshot!.location}${snapshot!.cached ? ' · محفوظة' : ''}',
                       color: const Color(0xFFDDE8E1),
                     ),
-                    if (snapshot?.countdown != null)
-                      Muted(
-                        'متبقي ${snapshot!.countdown}${snapshot!.isTomorrow ? ' · غدًا' : ''}',
-                        color: const Color(0xFFDDE8E1),
+                    if (snapshot?.nextPrayer != null)
+                      _Countdown(
+                        controller: controller,
+                        snapshot: snapshot!,
                       ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  snapshot?.nextTime ?? '–',
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    color: Color(0xFFF1D7AD),
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(
+                    snapshot?.nextTime == null
+                        ? '–'
+                        : formatTime12(snapshot!.nextTime!),
+                    style: const TextStyle(
+                      color: Color(0xFFF1D7AD),
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
@@ -85,6 +121,56 @@ class NextPrayerCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// يتحدث وحده كل ثانية، ويتوقف مؤقّته حين تُخفى الشاشة أو تُغلق.
+class _Countdown extends StatefulWidget {
+  const _Countdown({required this.controller, required this.snapshot});
+  final PrayerController controller;
+  final PrayerSnapshot snapshot;
+  @override
+  State<_Countdown> createState() => _CountdownState();
+}
+
+class _CountdownState extends State<_Countdown> {
+  Timer? _timer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) {
+      _timer ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  void _tick() {
+    final current = widget.controller.snapshot;
+    if (current?.nextPrayer != widget.snapshot.nextPrayer ||
+        current?.gregorianDate != widget.snapshot.gregorianDate) {
+      widget.controller.refreshDisplay();
+    } else {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.controller.timeLeft;
+    if (left == null) return const SizedBox.shrink();
+    return Muted(
+      'متبقي ${formatCountdown(left)}${widget.snapshot.isTomorrow ? ' · غدًا' : ''}',
+      color: const Color(0xFFDDE8E1),
     );
   }
 }
@@ -143,7 +229,10 @@ class PrayerTimesScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       const Muted('التاريخ الهجري'),
-                      Text(data?.hijriDate ?? '–', textAlign: TextAlign.center),
+                      Text(
+                        data == null ? '–' : _arabicDate(data.hijriDate),
+                        textAlign: TextAlign.center,
+                      ),
                     ],
                   ),
                 ),
@@ -152,7 +241,7 @@ class PrayerTimesScreen extends StatelessWidget {
                     children: [
                       const Muted('التاريخ الميلادي'),
                       Text(
-                        data?.gregorianDate ?? '–',
+                        data == null ? '–' : _arabicDate(data.gregorianDate),
                         textAlign: TextAlign.center,
                       ),
                     ],
@@ -162,7 +251,7 @@ class PrayerTimesScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          NextPrayerCard(snapshot: data),
+          NextPrayerCard(snapshot: data, controller: controller),
           const SectionTitle('مواقيت اليوم'),
           Panel(
             padding: EdgeInsets.zero,
@@ -196,7 +285,11 @@ class PrayerTimesScreen extends StatelessWidget {
                             padding: EdgeInsetsDirectional.only(end: 9),
                             child: Muted('القادمة'),
                           ),
-                        Text(data?.times[Prayer.values[i]] ?? '–'),
+                        Text(
+                          data == null
+                              ? '–'
+                              : formatTime12(data.times[Prayer.values[i]]!),
+                        ),
                       ],
                     ),
                   ),
@@ -211,7 +304,9 @@ class PrayerTimesScreen extends StatelessWidget {
                 const Icon(Icons.wb_twilight, size: 18),
                 const SizedBox(width: 8),
                 const Expanded(child: Muted('الشروق')),
-                Muted(data?.sunrise ?? '–'),
+                Muted(
+                  data?.sunrise == null ? '–' : formatTime12(data!.sunrise!),
+                ),
               ],
             ),
           ),

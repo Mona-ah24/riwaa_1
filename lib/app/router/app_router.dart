@@ -11,6 +11,7 @@ import '../../features/quran/domain/quran_repository.dart';
 import '../../features/quran/presentation/quran_screens.dart';
 import '../../features/quran/presentation/reading_preferences.dart';
 import '../../features/quran/presentation/reading_state.dart';
+import '../../features/reminders/presentation/azkar_reminder_controller.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
 import '../../features/tasbeeh/presentation/tasbeeh_screen.dart';
 import '../home/home_page.dart';
@@ -24,6 +25,7 @@ GoRouter createRouter({
   required AzkarState azkarState,
   required PrayerController prayers,
   required TasbeehSession tasbeeh,
+  required AzkarReminderController azkarReminders,
 }) {
   final root = GlobalKey<NavigatorState>();
   StatefulShellBranch branch(
@@ -122,8 +124,11 @@ GoRouter createRouter({
       ),
       GoRoute(
         path: '/settings',
-        builder: (_, _) =>
-            SettingsPage(prayers: prayers, reading: readingPreferences),
+        builder: (_, _) => SettingsPage(
+          prayers: prayers,
+          reading: readingPreferences,
+          azkarReminders: azkarReminders,
+        ),
       ),
     ],
   );

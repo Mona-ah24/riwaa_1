@@ -107,6 +107,10 @@ class PrayerCalendar {
     }
   }
 
+  /// الوقت الفعلي المتبقي للصلاة التالية، ولو كانت فجر الغد.
+  Duration? timeLeft(DateTime now) =>
+      future(now).firstOrNull?.at.difference(now);
+
   PrayerSnapshot? snapshot(String label, DateTime now, {bool cached = false}) {
     final today = dateKey(localTime(now));
     final day = days.where((v) => v.date == today).firstOrNull;

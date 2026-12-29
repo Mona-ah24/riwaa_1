@@ -1,8 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../features/prayer_times/domain/prayer_times_repository.dart';
+import 'local_notifications.dart';
 
 abstract interface class PrayerReminders {
   bool get supported;
@@ -12,44 +12,22 @@ abstract interface class PrayerReminders {
 }
 
 class LocalPrayerReminders implements PrayerReminders {
-  final _plugin = FlutterLocalNotificationsPlugin();
-  Future<void>? _ready;
+  final _plugin = LocalNotifications.plugin;
   @override
-  bool get supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  Future<void> _init() => _ready ??= _initialize();
-  Future<void> _initialize() async {
-    try {
-      final ok = await _plugin.initialize(
-        const InitializationSettings(
-          android: AndroidInitializationSettings('ic_riwaa_notification'),
-        ),
-      );
-      if (ok != true) throw StateError('Notifications unavailable');
-    } catch (_) {
-      _ready = null;
-      rethrow;
-    }
-  }
+  bool get supported => LocalNotifications.supported;
 
   @override
-  Future<bool> permitted({required bool request}) async {
-    if (!supported) return false;
-    await _init();
-    final android = _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
-    if (android == null) return false;
-    if (await android.areNotificationsEnabled() == true) return true;
-    return request && await android.requestNotificationsPermission() == true;
-  }
+  Future<bool> permitted({required bool request}) =>
+      LocalNotifications.permitted(request: request);
 
+  /// يلغي تذكيرات الصلاة فقط (المعرّفات من 500)، لا تذكيرات الأذكار.
   @override
   Future<void> clear() async {
     if (!supported) return;
-    await _init();
-    await _plugin.cancelAll();
+    await LocalNotifications.init();
+    for (final request in await _plugin.pendingNotificationRequests()) {
+      if (request.id >= 500) await _plugin.cancel(request.id);
+    }
   }
 
   @override
@@ -67,12 +45,11 @@ class LocalPrayerReminders implements PrayerReminders {
           'تذكير الصلاة · رِواء',
           'حان وقت صلاة ${prayerLabels[prayer.prayer]}.',
           tz.TZDateTime.from(prayer.at, zone),
-          const NotificationDetails(
-            android: AndroidNotificationDetails(
-              'riwaa_prayer',
-              'تذكيرات الصلاة',
-              channelDescription: 'مواعيد الصلاة المحسوبة لموقعك',
-            ),
+          // قناة جديدة: إعدادات القناة القديمة لا يمكن تغييرها.
+          LocalNotifications.details(
+            'riwaa_prayer_v2',
+            'تذكيرات الصلاة',
+            'مواعيد الصلاة المحسوبة لموقعك',
           ),
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );

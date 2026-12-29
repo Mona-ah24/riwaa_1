@@ -4,7 +4,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/notifications/azkar_notifier.dart';
+import '../core/notifications/local_notifications.dart';
 import '../core/notifications/prayer_reminders.dart';
+import '../features/reminders/presentation/azkar_reminder_controller.dart';
 import '../features/azkar/data/empty_azkar_repository.dart';
 import '../features/azkar/domain/azkar_repository.dart';
 import '../features/azkar/presentation/azkar_state.dart';
@@ -35,6 +38,7 @@ class RiwaaApp extends StatefulWidget {
     this.prayerRepository,
     this.prayerLocation = const GeolocatorPrayerLocation(),
     this.reminders,
+    this.azkarNotifier,
     this.activatePrayerRefresh = false,
   });
 
@@ -47,6 +51,7 @@ class RiwaaApp extends StatefulWidget {
   final PrayerTimesRepository? prayerRepository;
   final DevicePrayerLocation prayerLocation;
   final PrayerReminders? reminders;
+  final AzkarNotifier? azkarNotifier;
   final bool activatePrayerRefresh;
 
   @override
@@ -67,7 +72,12 @@ class _RiwaaAppState extends State<RiwaaApp> with WidgetsBindingObserver {
     initialReminders: widget.initial.prayerReminders,
     saveReminders: widget.repository.saveReminders,
   );
+  late final _azkarReminders = AzkarReminderController(
+    widget.azkarNotifier ?? LocalAzkarNotifier(),
+    widget.preferences,
+  );
   late final _router = createRouter(
+    azkarReminders: _azkarReminders,
     quran: widget.quran,
     reading: _reading,
     readingPreferences: _readingPreferences,
@@ -81,20 +91,41 @@ class _RiwaaAppState extends State<RiwaaApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.activatePrayerRefresh) _prayers.start();
+    if (widget.activatePrayerRefresh) {
+      _prayers.start();
+      LocalNotifications.tapped.addListener(_openFromNotification);
+      // بعد أول إطار حتى يكون الموجّه جاهزًا.
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || !LocalNotifications.supported) return;
+        try {
+          await LocalNotifications.init();
+          await _azkarReminders.sync();
+        } catch (e) {
+          debugPrint('Riwaa notifications unavailable: ${e.runtimeType}');
+        }
+      });
+    }
+  }
+
+  void _openFromNotification() {
+    final route = LocalNotifications.tapped.value;
+    if (route != null && mounted) _router.go(route);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (widget.activatePrayerRefresh && state == AppLifecycleState.resumed) {
       _prayers.resume();
+      _azkarReminders.sync();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    LocalNotifications.tapped.removeListener(_openFromNotification);
     _router.dispose();
+    _azkarReminders.dispose();
     _reading.dispose();
     _readingPreferences.dispose();
     _azkar.dispose();

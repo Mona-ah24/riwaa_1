@@ -3,8 +3,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/link_card.dart';
+import '../../core/widgets/riwaa_widgets.dart';
 import '../../features/prayer_times/domain/prayer_times_repository.dart';
 import '../../features/prayer_times/presentation/prayer_controller.dart';
+import '../../features/prayer_times/presentation/prayer_times_screen.dart';
 import '../../features/quran/presentation/quran_screens.dart';
 import '../../features/quran/presentation/reading_state.dart';
 
@@ -43,12 +45,19 @@ class HomePage extends StatelessWidget {
             builder: (context, _) {
               final data = prayers.snapshot;
               final next = prayerLabels[data?.nextPrayer];
+              final time = data?.nextTime == null
+                  ? ''
+                  : formatTime12(data!.nextTime!);
+              final countdown = data?.countdown?.replaceAllMapped(
+                RegExp('[0-9]'),
+                (match) => arabicNumber(int.parse(match[0]!)),
+              );
               return LinkCard(
                 icon: Icons.schedule_outlined,
                 title: 'الصلاة القادمة',
                 subtitle: next == null
                     ? 'اضبطي الموقع لعرض المواقيت'
-                    : '$next · ${data!.nextTime}${data.countdown == null ? '' : ' · متبقي ${data.countdown}'}${data.isTomorrow ? ' · غدًا' : ''}${data.cached ? ' · محفوظة' : ''}',
+                    : '$next · $time${countdown == null ? '' : ' · متبقي $countdown'}${data!.isTomorrow ? ' · غدًا' : ''}${data.cached ? ' · محفوظة' : ''}',
                 path: '/prayer',
               );
             },
