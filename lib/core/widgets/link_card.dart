@@ -8,12 +8,14 @@ class LinkCard extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.path,
+    this.push = false,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
   final String? path;
+  final bool push;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +26,7 @@ class LinkCard extends StatelessWidget {
         title: Text(title),
         subtitle: subtitle == null ? null : Text(subtitle!),
         trailing: target == null ? null : const Icon(Icons.arrow_forward_ios),
-        onTap: target == null ? null : () => context.go(target),
+        onTap: target == null ? null : () => push ? context.push(target) : context.go(target),
       ),
     );
   }

@@ -10,6 +10,7 @@ import 'features/azkar/data/empty_azkar_repository.dart';
 import 'features/prayer_times/data/bundled_cities.dart';
 import 'features/quran/data/tanzil_repository.dart';
 import 'features/settings/data/repositories/drift_settings_repository.dart';
+import 'features/statistics/data/activity_log.dart';
 
 Future<T?> _load<T>(Future<T> Function() load) async {
   try {
@@ -23,7 +24,8 @@ Future<T?> _load<T>(Future<T> Function() load) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   tz.initializeTimeZones();
-  final repository = DriftSettingsRepository(AppDatabase());
+  final database = AppDatabase();
+  final repository = DriftSettingsRepository(database);
   final initial = repository.load();
   final preferences = _load(SharedPreferences.getInstance);
   final quran = _load(() => TanzilRepository.load(rootBundle));
@@ -32,6 +34,7 @@ Future<void> main() async {
   runApp(
     RiwaaApp(
       repository: repository,
+      activity: ActivityLog(database),
       initial: await initial,
       preferences: await preferences,
       quran: await quran,

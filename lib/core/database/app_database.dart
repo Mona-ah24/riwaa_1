@@ -14,7 +14,22 @@ class SettingsRows extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [SettingsRows])
+@DataClassName('ActivityRow')
+@TableIndex(name: 'activity_type_day', columns: {#type, #day})
+class ActivityLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get type => text()();
+  TextColumn get itemId => text()();
+  IntColumn get value => integer()();
+  TextColumn get day => text()();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {type, itemId, day},
+  ];
+}
+
+@DriftDatabase(tables: [SettingsRows, ActivityLogs])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(
@@ -29,7 +44,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -41,7 +56,11 @@ class AppDatabase extends _$AppDatabase {
     },
     onUpgrade: (m, from, to) async {
       // أضف خطوة لكل إصدار جديد. لا تحذف جداول فيها بيانات المستخدم.
-      throw UnsupportedError('لا توجد ترحيلة من $from إلى $to');
+      if (from != 1 || to != 2) {
+        throw UnsupportedError('لا توجد ترحيلة من $from إلى $to');
+      }
+      await m.createTable(activityLogs);
+      await m.createIndex(activityTypeDay);
     },
   );
 }

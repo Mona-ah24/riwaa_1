@@ -25,6 +25,7 @@ class TasbeehSession extends ChangeNotifier {
   final SharedPreferences? _prefs;
   final List<int> _counts;
   int _selected;
+  void Function(int phrase)? onIncrement;
   int get selected => _selected;
   int get count => _counts[_selected];
 
@@ -42,6 +43,7 @@ class TasbeehSession extends ChangeNotifier {
   void increment() {
     _counts[_selected]++;
     _prefs?.setInt('tasbeeh.count.$_selected', count);
+    onIncrement?.call(_selected);
     notifyListeners();
   }
 

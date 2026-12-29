@@ -7,6 +7,7 @@ class ReadingState extends ChangeNotifier {
       _marked = {...?_prefs?.getStringList('reader.bookmarks')};
   final SharedPreferences? _prefs;
   String? _last;
+  void Function(List<int> ayahs, List<int> surahs)? onRead;
   final Set<String> _marked;
   String? get last => _last;
   Set<String> get bookmarks => Set.unmodifiable(_marked);

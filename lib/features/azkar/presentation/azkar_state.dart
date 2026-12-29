@@ -14,6 +14,7 @@ class AzkarState extends ChangeNotifier {
   final Set<String> _saved;
   final List<PersonalDhikr> _personal;
   final Map<String, int> _counts = {};
+  void Function(String key)? onCompleted;
   bool saved(String id) => _saved.contains(id);
   int count(String key) =>
       _counts[key] ?? _prefs?.getInt('azkar.count.$key') ?? 0;
@@ -23,6 +24,7 @@ class AzkarState extends ChangeNotifier {
     final next = count(key) + 1;
     if (next > target) return false;
     _setCount(key, next);
+    if (next == target) onCompleted?.call(key);
     return next == target;
   }
 

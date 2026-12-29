@@ -86,6 +86,8 @@ void main() {
       expect(find.text('سورة البقرة'), findsWidgets);
       await open(tester, 'فتح القارئ');
       expect(find.byType(QuranReaderScreen), findsOneWidget);
+      await tester.tap(find.byTooltip('قائمة آيات'));
+      await tester.pumpAndSettle();
       expect(
         find.text('بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ'),
         findsOneWidget,

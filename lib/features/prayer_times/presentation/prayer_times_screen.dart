@@ -199,6 +199,12 @@ class PrayerTimesScreen extends StatelessWidget {
               child: const Text('تغيير الموقع', textAlign: TextAlign.center),
             ),
           ),
+          const SizedBox(height: 8),
+          RowPanel(
+            icon: Icons.explore_outlined,
+            title: 'اتجاه القبلة',
+            onTap: () => context.push('/qibla'),
+          ),
           if (controller.busy)
             const Padding(
               padding: EdgeInsets.only(top: 8),

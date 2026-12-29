@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'mushaf_view.dart';
 import 'reading_preferences.dart';
 import '../../../core/text_search.dart';
 import '../../../core/theme/riwaa_theme.dart';
 import '../../../core/widgets/riwaa_widgets.dart';
+import '../../statistics/presentation/reading_tracker.dart';
 import '../data/tanzil_repository.dart';
 import '../domain/quran_repository.dart';
 import 'reading_state.dart';
@@ -202,6 +204,19 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         ],
       );
     }
+    if (widget.settings.mushaf && repo!.page('p604') != null) {
+      return MushafView(
+        key: ValueKey(widget.pageId),
+        repository: repo,
+        pageId: widget.pageId,
+        settings: widget.settings,
+        reading: widget.reading,
+        onList: (number, moved) {
+          widget.settings.mushaf = false;
+          if (moved) context.replace(readerUri('p$number'));
+        },
+      );
+    }
     final ayahs = page.ayahs.toList(growable: false);
     return Center(
       child: ConstrainedBox(
@@ -228,6 +243,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                           color: context.brand,
                         ),
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'عرض المصحف',
+                      icon: const Icon(Icons.menu_book_outlined),
+                      onPressed: () => widget.settings.mushaf = true,
                     ),
                     ListenableBuilder(
                       listenable: widget.reading,
@@ -257,7 +277,19 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                   child: Panel(
                     border: RiwaaColors.gold,
                     padding: EdgeInsets.zero,
-                    child: ListenableBuilder(
+                    child: ReadingTracker(
+                      key: ValueKey('read-${page.id}'),
+                      ayahCount: ayahs.length,
+                      onRead: () => widget.reading.onRead?.call(
+                        [for (final a in ayahs) a.offset],
+                        [
+                          for (final a in ayahs)
+                            if (repo!.page('s${a.surah}')?.ayahs.last.offset ==
+                                a.offset)
+                              a.surah,
+                        ],
+                      ),
+                      child: ListenableBuilder(
                       listenable: widget.settings,
                       builder: (context, _) => ListView.separated(
                         key: ValueKey(page.id),
@@ -334,6 +366,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                           );
                         },
                       ),
+                    ),
                     ),
                   ),
                 ),

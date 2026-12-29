@@ -9,6 +9,13 @@ class ReadingPreferences extends ChangeNotifier {
 
   final SharedPreferences? _prefs;
   double _size;
+  late bool _mushaf = _prefs?.getString('quran.view') != 'list';
+  bool get mushaf => _mushaf;
+  set mushaf(bool value) {
+    _mushaf = value;
+    _prefs?.setString('quran.view', value ? 'mushaf' : 'list');
+    notifyListeners();
+  }
   double get readingSize => _size;
 
   set readingSize(double value) {

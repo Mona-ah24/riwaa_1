@@ -30,7 +30,7 @@ class _LocationFormState extends State<LocationForm> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _CityPicker(
+      builder: (_) => CityPicker(
         cities: widget.controller.cities,
         selected: widget.controller.city,
       ),
@@ -115,15 +115,15 @@ class _LocationFormState extends State<LocationForm> {
   );
 }
 
-class _CityPicker extends StatefulWidget {
-  const _CityPicker({required this.cities, this.selected});
+class CityPicker extends StatefulWidget {
+  const CityPicker({super.key, required this.cities, this.selected});
   final List<City> cities;
   final City? selected;
   @override
-  State<_CityPicker> createState() => _CityPickerState();
+  State<CityPicker> createState() => _CityPickerState();
 }
 
-class _CityPickerState extends State<_CityPicker> {
+class _CityPickerState extends State<CityPicker> {
   String query = '';
 
   @override

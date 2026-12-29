@@ -87,6 +87,20 @@ class HomePage extends StatelessWidget {
             path: '/prayer',
           ),
           const SizedBox(height: 12),
+          const LinkCard(
+            icon: Icons.explore_outlined,
+            title: 'اتجاه القبلة',
+            path: '/qibla',
+            push: true,
+          ),
+          const SizedBox(height: 12),
+          const LinkCard(
+            icon: Icons.insights_outlined,
+            title: 'إحصائياتي',
+            path: '/statistics',
+            push: true,
+          ),
+          const SizedBox(height: 12),
           ListenableBuilder(
             listenable: reading,
             builder: (context, _) {

@@ -1,18 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/azkar/domain/azkar_repository.dart';
 import '../../features/azkar/presentation/azkar_screens.dart';
 import '../../features/azkar/presentation/azkar_state.dart';
 import '../../features/azkar/presentation/personal_azkar_screen.dart';
+import '../../features/prayer_times/domain/prayer_times_repository.dart';
 import '../../features/prayer_times/presentation/prayer_controller.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
+import '../../features/qibla/presentation/qibla_screen.dart';
 import '../../features/quran/domain/quran_repository.dart';
 import '../../features/quran/presentation/quran_screens.dart';
 import '../../features/quran/presentation/reading_preferences.dart';
 import '../../features/quran/presentation/reading_state.dart';
 import '../../features/reminders/presentation/azkar_reminder_controller.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
+import '../../features/statistics/data/activity_log.dart';
+import '../../features/statistics/presentation/statistics_screen.dart';
 import '../../features/tasbeeh/presentation/tasbeeh_screen.dart';
 import '../home/home_page.dart';
 import '../shell/app_shell.dart';
@@ -26,6 +31,9 @@ GoRouter createRouter({
   required PrayerController prayers,
   required TasbeehSession tasbeeh,
   required AzkarReminderController azkarReminders,
+  required DevicePrayerLocation qiblaLocation,
+  SharedPreferences? preferences,
+  ActivityLog? activity,
 }) {
   final root = GlobalKey<NavigatorState>();
   StatefulShellBranch branch(
@@ -121,6 +129,27 @@ GoRouter createRouter({
             ),
           ),
         ],
+      ),
+      GoRoute(
+        path: '/statistics',
+        builder: (_, _) => Scaffold(
+          appBar: AppBar(),
+          body: SafeArea(top: false, child: StatisticsScreen(log: activity)),
+        ),
+      ),
+      GoRoute(
+        path: '/qibla',
+        builder: (_, _) => Scaffold(
+          appBar: AppBar(),
+          body: SafeArea(
+            top: false,
+            child: QiblaScreen(
+              device: qiblaLocation,
+              cities: prayers.cities,
+              preferences: preferences,
+            ),
+          ),
+        ),
       ),
       GoRoute(
         path: '/settings',

@@ -23,6 +23,7 @@ import '../features/tasbeeh/presentation/tasbeeh_screen.dart';
 import '../features/settings/domain/entities/app_settings.dart';
 import '../features/settings/domain/repositories/settings_repository.dart';
 import '../features/settings/presentation/cubit/settings_cubit.dart';
+import '../features/statistics/data/activity_log.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
@@ -35,6 +36,7 @@ class RiwaaApp extends StatefulWidget {
     this.quran,
     this.azkar = const EmptyAzkarRepository(),
     this.cities = const [],
+    this.activity,
     this.prayerRepository,
     this.prayerLocation = const GeolocatorPrayerLocation(),
     this.reminders,
@@ -48,6 +50,7 @@ class RiwaaApp extends StatefulWidget {
   final QuranRepository? quran;
   final AzkarRepository azkar;
   final List<City> cities;
+  final ActivityLog? activity;
   final PrayerTimesRepository? prayerRepository;
   final DevicePrayerLocation prayerLocation;
   final PrayerReminders? reminders;
@@ -85,12 +88,27 @@ class _RiwaaAppState extends State<RiwaaApp> with WidgetsBindingObserver {
     azkarState: _azkar,
     prayers: _prayers,
     tasbeeh: _tasbeeh,
+    qiblaLocation: widget.prayerLocation,
+    activity: widget.activity,
+    preferences: widget.preferences,
   );
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.activity case final log?) {
+      _azkar.onCompleted = (key) => log.once('dhikr', key);
+      _tasbeeh.onIncrement = (phrase) => log.add('tasbeeh', '$phrase');
+      _reading.onRead = (ayahs, surahs) {
+        for (final a in ayahs) {
+          log.once('ayah', '$a');
+        }
+        for (final s in surahs) {
+          log.once('surah', '$s');
+        }
+      };
+    }
     if (widget.activatePrayerRefresh) {
       _prayers.start();
       LocalNotifications.tapped.addListener(_openFromNotification);
