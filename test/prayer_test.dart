@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:riwaa_app/core/notifications/prayer_reminders.dart';
+import 'package:riwaa_app/app/theme/app_theme.dart';
 import 'package:riwaa_app/features/prayer_times/data/aladhan_repository.dart';
+import 'package:riwaa_app/features/prayer_times/presentation/location_form.dart';
 import 'package:riwaa_app/features/prayer_times/data/bundled_cities.dart';
 import 'package:riwaa_app/features/prayer_times/domain/city.dart';
 import 'package:riwaa_app/features/prayer_times/domain/prayer_times_repository.dart';
@@ -157,10 +160,68 @@ void main() {
 
   test('nearest bundled city, and none when far away', () async {
     final cities = await loadCities(rootBundle);
-    expect(cities, hasLength(20));
+    expect(cities, hasLength(31));
+    expect(cities.map((x) => x.id).toSet(), hasLength(cities.length));
+    expect(
+      cities.map((x) => x.id),
+      containsAll(['arar', 'bahah', 'sakaka', 'marib', 'seiyun', 'tarim', 'qatn']),
+    );
     expect(nearestCity(cities, 21.49, 39.19)?.id, 'jeddah');
     expect(nearestCity(cities, 12.79, 45.02)?.id, 'aden');
     expect(nearestCity(cities, 52.37, 4.9), isNull);
+  });
+
+  testWidgets('city list scrolls to the end and search finds every city', (
+    tester,
+  ) async {
+    final cities = (await tester.runAsync(() => loadCities(rootBundle)))!;
+    final c = PrayerController(
+      AlAdhanRepository(MockClient((_) async => response())),
+      Device(),
+      Reminders(),
+      null,
+      cities: cities,
+      clock: () => time,
+    );
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: SingleChildScrollView(child: LocationForm(controller: c)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('اختاري مدينتك'));
+    await tester.tap(find.text('اختاري مدينتك'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text(cities.last.label),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text(cities.last.label), findsOneWidget);
+
+    final search = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(TextField),
+    );
+    for (final city in cities) {
+      await tester.enterText(search, city.nameAr);
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(ListTile, city.label),
+        findsOneWidget,
+        reason: city.id,
+      );
+    }
   });
 
   test('source and city are restored; city choice replaces GPS', () async {

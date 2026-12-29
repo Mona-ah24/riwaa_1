@@ -1,1 +1,4 @@
 SimpleMaps (https://simplemaps.com/data/sa-cities , https://simplemaps.com/data/ye-cities) - MIT license.
+GeoNames (https://www.geonames.org , CC BY 4.0): saada, amran.
+Wikipedia (CC BY-SA): arar, bahah, sakaka, hajjah, mahwit, marib, seiyun, tarim.
+Wikipedia (CC BY-SA): qatn (cross-checked with GeoNames 78631).

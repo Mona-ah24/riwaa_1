@@ -125,4 +125,92 @@ void main() {
     expect(find.text('تصفير العداد'), findsNothing);
     expect(state.count('wake/a'), 0);
   });
+
+  for (final category in ['morning', 'personal']) {
+    testWidgets('الدائرة تحسب مرة واحدة وتقف وتنتقل: $category', (
+      tester,
+    ) async {
+      final state = AzkarState()
+        ..add(text: 'نص أول', repeatCount: 2)
+        ..add(text: 'نص ثان', repeatCount: 1);
+      addTearDown(state.dispose);
+      await show(
+        tester,
+        DhikrCounterScreen(
+          repository: const _Repository([
+            Dhikr(id: 'a', text: 'نص أول', target: 2),
+            Dhikr(id: 'b', text: 'نص ثان', target: 1),
+          ]),
+          state: state,
+          categoryId: category,
+        ),
+      );
+      final id = category == 'personal' ? state.personal.first.id : 'a';
+      final key = '$category/$id';
+
+      // داخل الدائرة بعيدًا عن الرقم والنص.
+      final center = tester.getCenter(find.byType(CountRing));
+      await tester.tapAt(center + const Offset(55, 0));
+      await tester.pump();
+      expect(state.count(key), 1);
+
+      await tester.tapAt(center);
+      await tester.pump();
+      await tester.tapAt(center);
+      await tester.pump();
+      expect(state.count(key), 2);
+
+      await tester.pump(DhikrCounterScreen.advanceDelay);
+      expect(find.text('نص ثان'), findsOneWidget);
+    });
+  }
+
+  for (final category in ['morning', 'personal']) {
+    testWidgets('المكتمل يبدأ من جديد وغيره يعود لموضعه: $category', (
+      tester,
+    ) async {
+      final prefs = await SharedPreferences.getInstance();
+      final state = AzkarState(prefs)
+        ..add(text: 'نص أول', repeatCount: 1)
+        ..add(text: 'نص ثان', repeatCount: 2);
+      addTearDown(state.dispose);
+      const repository = _Repository([
+        Dhikr(id: 'a', text: 'نص أول', target: 1),
+        Dhikr(id: 'b', text: 'نص ثان', target: 2),
+      ]);
+      final ids = category == 'personal'
+          ? state.personal.map((x) => x.id).toList()
+          : ['a', 'b'];
+      Future<void> reopen() => show(
+        tester,
+        DhikrCounterScreen(
+          key: UniqueKey(),
+          repository: repository,
+          state: state,
+          categoryId: category,
+        ),
+      );
+
+      await reopen();
+      await tap(tester, 'احسبي تكرارًا');
+      await tester.pump(DhikrCounterScreen.advanceDelay);
+      await tap(tester, 'احسبي تكرارًا');
+
+      // غير مكتمل: نفس الذكر ونفس العدّاد.
+      await reopen();
+      expect(find.text('نص ثان'), findsOneWidget);
+      expect(ring('١'), findsOneWidget);
+
+      await tap(tester, 'احسبي تكرارًا');
+      // لا تصفير والشاشة مفتوحة.
+      expect(ring('٢'), findsOneWidget);
+
+      await reopen();
+      expect(find.text('نص أول'), findsOneWidget);
+      expect(ring('٠'), findsOneWidget);
+      for (final id in ids) {
+        expect(state.count('$category/$id'), 0);
+      }
+    });
+  }
 }

@@ -147,8 +147,60 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
   bool auto = true;
   Timer? _advance;
 
+  @override
+  void initState() {
+    super.initState();
+    _open();
+  }
+
+  List<Dhikr> _items() {
+    // بلا مرجع: النصوص الشخصية لا تُعرض على أنها مأثورة.
+    final personal = [
+      for (final x in widget.state.personal)
+        Dhikr(id: x.id, text: x.text, target: x.repeatCount),
+    ];
+    return switch (widget.categoryId) {
+      'favorites' => {
+        for (final cat in _categories)
+          for (final x in widget.repository.items(categoryId: cat.$1))
+            if (widget.state.saved(x.id)) x.id: x,
+        for (final x in personal)
+          if (widget.state.saved(x.id)) x.id: x,
+      }.values.toList(),
+      'personal' => personal,
+      _ => widget.repository.items(categoryId: widget.categoryId),
+    };
+  }
+
+  /// عند الفتح فقط: التصنيف المكتمل يبدأ من جديد، وغيره يعود لموضعه.
+  void _open() {
+    final items = _items();
+    final counted = items.where((x) => x.target != null).toList();
+    final completed =
+        counted.isNotEmpty &&
+        counted.every(
+          (x) =>
+              widget.state.count('${widget.categoryId}/${x.id}') >= x.target!,
+        );
+    if (completed) {
+      widget.state.restart(widget.categoryId, counted.map((x) => x.id));
+      index = 0;
+      return;
+    }
+    final wanted = widget.itemId ?? widget.state.lastItem(widget.categoryId);
+    final found = items.indexWhere((x) => x.id == wanted);
+    index = found < 0 ? 0 : found;
+    if (items.isNotEmpty) {
+      widget.state.remember(widget.categoryId, items[index!].id);
+    }
+  }
+
   void _goTo(int value) {
     _advance?.cancel();
+    final items = _items();
+    if (value >= 0 && value < items.length) {
+      widget.state.remember(widget.categoryId, items[value].id);
+    }
     setState(() => index = value);
   }
 
@@ -170,7 +222,7 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
     super.didUpdateWidget(old);
     if (widget.categoryId != old.categoryId || widget.itemId != old.itemId) {
       _advance?.cancel();
-      index = null;
+      _open();
     }
   }
 
@@ -180,35 +232,16 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
     builder: (context, _) {
       final favoriteList = widget.categoryId == 'favorites';
       final personalList = widget.categoryId == 'personal';
-      // بلا مرجع: النصوص الشخصية لا تُعرض على أنها مأثورة.
-      final personal = [
-        for (final x in widget.state.personal)
-          Dhikr(id: x.id, text: x.text, target: x.repeatCount),
-      ];
       final notes = {
         for (final x in widget.state.personal) x.id: x.description,
       };
       final category = _categories
           .where((x) => x.$1 == widget.categoryId)
           .firstOrNull;
-      final items = favoriteList
-          ? {
-              for (final cat in _categories)
-                for (final x in widget.repository.items(categoryId: cat.$1))
-                  if (widget.state.saved(x.id)) x.id: x,
-              for (final x in personal)
-                if (widget.state.saved(x.id)) x.id: x,
-            }.values.toList()
-          : personalList
-          ? personal
-          : widget.repository.items(categoryId: widget.categoryId);
-      final fromSearch = items.indexWhere((x) => x.id == widget.itemId);
+      final items = _items();
       final active = items.isEmpty
           ? 0
-          : (index ?? (fromSearch < 0 ? 0 : fromSearch)).clamp(
-              0,
-              items.length - 1,
-            );
+          : (index ?? 0).clamp(0, items.length - 1);
       final item = items.isEmpty ? null : items[active];
       final target = item?.target;
       // العدّ محفوظ لكل تصنيف، لأن الصباح والمساء يشتركان في معرّفات.
@@ -308,6 +341,7 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                 value: arabicNumber(count),
                 label: 'من ${arabicNumber(target)}',
                 color: context.brand,
+                onTap: increment,
               ),
               const SizedBox(height: 8),
               FilledButton.icon(

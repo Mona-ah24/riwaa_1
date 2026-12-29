@@ -28,6 +28,26 @@ class AzkarState extends ChangeNotifier {
 
   void resetCount(String key) => _setCount(key, 0);
 
+  final Map<String, String> _last = {};
+  String? lastItem(String category) =>
+      _last[category] ?? _prefs?.getString('azkar.last.$category');
+
+  void remember(String category, String id) {
+    _last[category] = id;
+    _prefs?.setString('azkar.last.$category', id);
+  }
+
+  /// يصفّر تصنيفًا مكتملًا وينسى موضعه. بلا notifyListeners لأنه يُستدعى
+  /// أثناء فتح الشاشة.
+  void restart(String category, Iterable<String> ids) {
+    for (final id in ids) {
+      _counts['$category/$id'] = 0;
+      _prefs?.setInt('azkar.count.$category/$id', 0);
+    }
+    _last.remove(category);
+    _prefs?.remove('azkar.last.$category');
+  }
+
   void _setCount(String key, int value) {
     _counts[key] = value;
     _prefs?.setInt('azkar.count.$key', value);

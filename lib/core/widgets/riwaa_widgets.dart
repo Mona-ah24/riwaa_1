@@ -383,34 +383,45 @@ class CountRing extends StatelessWidget {
     required this.value,
     required this.label,
     required this.color,
+    this.onTap,
   });
   final String value;
   final String label;
   final Color color;
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Center(
     child: Container(
       constraints: const BoxConstraints(minWidth: 145, minHeight: 145),
-      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(color: color, width: 2.5),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.w800,
-              fontSize: 39,
-              height: 1.25,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  value,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 39,
+                    height: 1.25,
+                  ),
+                ),
+                Muted(label, align: TextAlign.center),
+              ],
             ),
           ),
-          Muted(label, align: TextAlign.center),
-        ],
+        ),
       ),
     ),
   );
