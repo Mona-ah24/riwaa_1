@@ -1,3 +1,5 @@
+import 'qcf_layout.dart';
+
 enum QuranIndexKind { surah, juz, hizb, page }
 
 class QuranIndexEntry {
@@ -41,4 +43,5 @@ abstract interface class QuranRepository {
   QuranPage? page(String? id);
   List<QuranIndexEntry> searchAyahs(String query);
   String surahName(int number);
+  QcfLayout? get printed;
 }

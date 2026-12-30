@@ -122,6 +122,9 @@ void main() {
       await tester.pump(DhikrCounterScreen.advanceDelay);
       await tester.pumpAndSettle();
       expect(find.text('٢ من ٢٥'), findsOneWidget);
+      // انتظار اختفاء رسالة الإتمام.
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await open(tester, 'الأدعية');

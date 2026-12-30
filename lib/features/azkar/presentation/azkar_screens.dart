@@ -146,6 +146,10 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
   int? index;
   bool auto = true;
   Timer? _advance;
+  double _dragged = 0;
+
+  /// جهة دخول البطاقة: 1 من اليمين، -1 من اليسار، 0 بلا حركة.
+  int _direction = 0;
 
   @override
   void initState() {
@@ -174,19 +178,21 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
 
   /// عند الفتح فقط: التصنيف المكتمل يبدأ من جديد، وغيره يعود لموضعه.
   void _open() {
+    _direction = 0;
     final items = _items();
     final counted = items.where((x) => x.target != null).toList();
-    final completed =
+    final allDone =
         counted.isNotEmpty &&
-        counted.every(
-          (x) =>
-              widget.state.count('${widget.categoryId}/${x.id}') >= x.target!,
-        );
-    if (completed) {
+        counted.every((x) => widget.state.isDone(widget.categoryId, x.id));
+    if (allDone) {
       widget.state.restart(widget.categoryId, counted.map((x) => x.id));
+      widget.state.clearDone(widget.categoryId);
       index = 0;
       return;
     }
+    widget.state.normalizeCounts(widget.categoryId, {
+      for (final x in counted) x.id: x.target!,
+    });
     final wanted = widget.itemId ?? widget.state.lastItem(widget.categoryId);
     final found = items.indexWhere((x) => x.id == wanted);
     index = found < 0 ? 0 : found;
@@ -201,14 +207,48 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
     if (value >= 0 && value < items.length) {
       widget.state.remember(widget.categoryId, items[value].id);
     }
+    _direction = value > (index ?? 0) ? 1 : -1;
     setState(() => index = value);
+  }
+
+  /// السحب لليسار = التالي، ولليمين = السابق، دون دوران.
+  void _swipeEnd(DragEndDetails details, int active, int length) {
+    final velocity = details.primaryVelocity ?? 0;
+    final movement = velocity.abs() > 300 ? velocity : _dragged;
+    if (movement.abs() < 50) return;
+    final next = movement < 0 ? active + 1 : active - 1;
+    if (next >= 0 && next < length) _goTo(next);
   }
 
   void _count(String key, int target, int active, int length) {
     final completed = widget.state.increment(key, target);
-    if (!completed || !auto || active + 1 >= length) return;
+    if (!completed) return;
+    // يُسجَّل فورًا حتى لا يضيع إن غادرت قبل انقضاء المهلة.
+    widget.state.markDone(
+      widget.categoryId,
+      key.substring(widget.categoryId.length + 1),
+    );
+    _announceDone();
     _advance?.cancel();
-    _advance = Timer(DhikrCounterScreen.advanceDelay, () => _goTo(active + 1));
+    final moveNext = auto && active + 1 < length;
+    _advance = Timer(DhikrCounterScreen.advanceDelay, () {
+      if (!mounted) return;
+      widget.state.resetCount(key);
+      if (moveNext) _goTo(active + 1);
+    });
+  }
+
+  void _announceDone() {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('أحسنت وبارك الله فيك'),
+          duration: Duration(seconds: 2),
+        ),
+      );
   }
 
   @override
@@ -302,37 +342,74 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                   : 'تعذّر تحميل نصوص هذا التصنيف.',
             )
           else ...[
-            Panel(
-              onTap: increment,
-              child: Column(
-                children: [
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: IconButton(
-                      tooltip: widget.state.saved(item.id)
-                          ? 'إزالة من المفضلة'
-                          : 'إضافة للمفضلة',
-                      icon: Icon(
-                        widget.state.saved(item.id)
-                            ? Icons.favorite
-                            : Icons.favorite_border,
-                      ),
-                      onPressed: () {
-                        _advance?.cancel();
-                        widget.state.favorite(item.id);
-                      },
+            GestureDetector(
+              onHorizontalDragStart: (_) => _dragged = 0,
+              onHorizontalDragUpdate: (details) =>
+                  _dragged += details.primaryDelta ?? 0,
+              onHorizontalDragEnd: (details) =>
+                  _swipeEnd(details, active, items.length),
+              // الجديد والسابق ينزلقان معًا باتجاه الانتقال.
+              child: AnimatedSwitcher(
+                duration: _direction == 0
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.topCenter,
+                  fit: StackFit.passthrough,
+                  children: [...previous, ?current],
+                ),
+                transitionBuilder: (child, animation) {
+                  final incoming = child.key == ValueKey(item.id);
+                  return IgnorePointer(
+                    ignoring: !incoming,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: Offset(
+                          (incoming ? _direction : -_direction).toDouble(),
+                          0,
+                        ),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  );
+                },
+                child: KeyedSubtree(
+                  key: ValueKey(item.id),
+                  child: Panel(
+                    onTap: increment,
+                    child: Column(
+                      children: [
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: IconButton(
+                            tooltip: widget.state.saved(item.id)
+                                ? 'إزالة من المفضلة'
+                                : 'إضافة للمفضلة',
+                            icon: Icon(
+                              widget.state.saved(item.id)
+                                  ? Icons.favorite
+                                  : Icons.favorite_border,
+                            ),
+                            onPressed: () {
+                              _advance?.cancel();
+                              widget.state.favorite(item.id);
+                            },
+                          ),
+                        ),
+                        Text(
+                          item.text,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 23, height: 1.9),
+                        ),
+                        if (item.reference != null)
+                          Muted(item.reference!, align: TextAlign.center),
+                        if (notes[item.id]?.isNotEmpty ?? false)
+                          Muted(notes[item.id]!, align: TextAlign.center),
+                      ],
                     ),
                   ),
-                  Text(
-                    item.text,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 23, height: 1.9),
-                  ),
-                  if (item.reference != null)
-                    Muted(item.reference!, align: TextAlign.center),
-                  if (notes[item.id]?.isNotEmpty ?? false)
-                    Muted(notes[item.id]!, align: TextAlign.center),
-                ],
+                ),
               ),
             ),
             if (target != null) ...[
@@ -350,36 +427,20 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                 onPressed: increment,
               ),
             ],
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              alignment: WrapAlignment.center,
-              children: [
-                OutlinedButton(
-                  onPressed: active > 0
-                      ? () => _goTo(active - 1)
+            if (target != null) ...[
+              const SizedBox(height: 8),
+              Center(
+                child: OutlinedButton(
+                  onPressed: count > 0
+                      ? () {
+                          _advance?.cancel();
+                          widget.state.resetCount(key);
+                        }
                       : null,
-                  child: const Text('السابق'),
+                  child: const Text('تصفير العداد'),
                 ),
-                if (target != null)
-                  OutlinedButton(
-                    onPressed: count > 0
-                        ? () {
-                            _advance?.cancel();
-                            widget.state.resetCount(key);
-                          }
-                        : null,
-                    child: const Text('تصفير العداد'),
-                  ),
-                OutlinedButton(
-                  onPressed: active + 1 < items.length
-                      ? () => _goTo(active + 1)
-                      : null,
-                  child: const Text('التالي'),
-                ),
-              ],
-            ),
+              ),
+            ],
             if (target != null)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

@@ -30,6 +30,39 @@ class AzkarState extends ChangeNotifier {
 
   void resetCount(String key) => _setCount(key, 0);
 
+  /// يصفّر العدّادات التي بلغت هدفها عند فتح الشاشة، بلا إشعار.
+  void normalizeCounts(String category, Map<String, int> targets) {
+    for (final entry in targets.entries) {
+      final key = '$category/${entry.key}';
+      if (count(key) >= entry.value) {
+        _counts[key] = 0;
+        _prefs?.setInt('azkar.count.$key', 0);
+      }
+    }
+  }
+
+  final Map<String, Set<String>> _done = {};
+
+  /// الأذكار المكتملة في تصنيف (تُحفظ لتبقى بعد إغلاق التطبيق).
+  Set<String> doneIn(String category) =>
+      _done[category] ??= {
+        ...?_prefs?.getStringList('azkar.done.$category'),
+      };
+
+  bool isDone(String category, String id) => doneIn(category).contains(id);
+
+  void markDone(String category, String id) {
+    final set = doneIn(category);
+    if (set.add(id)) {
+      _prefs?.setStringList('azkar.done.$category', set.toList());
+    }
+  }
+
+  void clearDone(String category) {
+    _done[category] = <String>{};
+    _prefs?.remove('azkar.done.$category');
+  }
+
   final Map<String, String> _last = {};
   String? lastItem(String category) =>
       _last[category] ?? _prefs?.getString('azkar.last.$category');

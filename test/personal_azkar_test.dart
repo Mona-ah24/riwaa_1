@@ -85,7 +85,10 @@ void main() {
     await open(tester, 'ذكر تجريبي');
     expect(find.byType(DhikrCounterScreen), findsOneWidget);
     await open(tester, 'ذكر تجريبي');
-    await open(tester, 'ذكر تجريبي');
+    // دون pumpAndSettle حتى لا تنقضي مهلة التصفير.
+    await tester.tap(find.text('ذكر تجريبي').last);
+    await tester.pump();
     expect(find.text('اكتمل'), findsOneWidget);
+    await tester.pump(DhikrCounterScreen.advanceDelay);
   });
 }

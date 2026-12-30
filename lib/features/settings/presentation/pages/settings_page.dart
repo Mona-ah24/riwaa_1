@@ -92,6 +92,20 @@ class SettingsPage extends StatelessWidget {
           const SizedBox(height: 8),
           AzkarReminderSettings(controller: azkarReminders),
           const SizedBox(height: 16),
+          const Text('خط المصحف'),
+          const SizedBox(height: 8),
+          ListenableBuilder(
+            listenable: reading,
+            builder: (context, _) => SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, label: Text('المدينة')),
+                ButtonSegment(value: false, label: Text('أميري')),
+              ],
+              selected: {reading.madani},
+              onSelectionChanged: (value) => reading.madani = value.first,
+            ),
+          ),
+          const SizedBox(height: 16),
           const Text('حجم خط المصحف'),
           ListenableBuilder(
             listenable: reading,
@@ -118,6 +132,10 @@ class SettingsPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         for (final (label, url) in const [
+                          (
+                            'تخطيط وخطوط المصحف: مجمع الملك فهد لطباعة المصحف الشريف، عبر مكتبة QUL (qul.tarteel.ai)، التخطيط برخصة CC BY 4.0',
+                            'https://qul.tarteel.ai/resources/mushaf-layout/kfgqpc-v2-layout-1421h-print',
+                          ),
                           (
                             'Tanzil · النص العثماني 1.1 · CC BY 3.0',
                             'https://tanzil.net/download/',

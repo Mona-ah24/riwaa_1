@@ -16,6 +16,14 @@ class ReadingPreferences extends ChangeNotifier {
     _prefs?.setString('quran.view', value ? 'mushaf' : 'list');
     notifyListeners();
   }
+  late bool _madani = _prefs?.getString('quran.font') != 'amiri';
+  bool get madani => _madani;
+  set madani(bool value) {
+    _madani = value;
+    _prefs?.setString('quran.font', value ? 'madani' : 'amiri');
+    notifyListeners();
+  }
+
   double get readingSize => _size;
 
   set readingSize(double value) {

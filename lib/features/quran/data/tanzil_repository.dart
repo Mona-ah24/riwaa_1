@@ -3,10 +3,15 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../../../core/text_search.dart';
+import '../domain/qcf_layout.dart';
 import '../domain/quran_repository.dart';
+import 'qcf_loader.dart';
 
 class TanzilRepository implements QuranRepository {
-  TanzilRepository._(this._ayahs, this._names, this._parts);
+  TanzilRepository._(this._ayahs, this._names, this._parts, this.printed);
+
+  @override
+  final QcfLayout? printed;
 
   static const attribution = 'Tanzil Project · Uthmani v1.1 · CC BY 3.0';
   static const download = 'https://tanzil.net/download/';
@@ -21,9 +26,14 @@ class TanzilRepository implements QuranRepository {
   static Future<TanzilRepository> load(AssetBundle bundle) async => fromText(
     await bundle.loadString('assets/quran/quran-uthmani.txt'),
     await bundle.loadString('assets/quran/index.json'),
+    printed: await loadQcfLayout(bundle),
   );
 
-  static TanzilRepository fromText(String text, String metadata) {
+  static TanzilRepository fromText(
+    String text,
+    String metadata, {
+    QcfLayout? printed,
+  }) {
     final data = jsonDecode(metadata) as Map<String, dynamic>;
     final surahs = (data['surahs'] as List).cast<List<dynamic>>();
     final ayahs = <QuranAyah>[];
@@ -75,11 +85,18 @@ class TanzilRepository implements QuranRepository {
       }
     }
     if (offset != ayahs.length) throw const FormatException('Unindexed ayahs');
-    final parts = [
+    final parts = <List<int>>[
       surahs.map((s) => s[0] as int).toList(),
       for (final key in ['juz', 'hizb', 'pages'])
         (data[key] as List).cast<int>(),
     ];
+    // صفحات الطبعة المضمّنة تحل محل التقسيم القديم في كل الانتقالات.
+    if (printed != null) {
+      parts[3] = [
+        for (final (surah, ayah) in printed.pageStarts)
+          (surahs[surah - 1][0] as int) + ayah - 1,
+      ];
+    }
     for (var i = 0; i < parts.length; i++) {
       final p = parts[i];
       if (p.length != const [114, 30, 60, 604][i] ||
@@ -93,6 +110,7 @@ class TanzilRepository implements QuranRepository {
       List.unmodifiable(ayahs),
       surahs.map((s) => s[2] as String).toList(),
       parts,
+      printed,
     );
   }
 

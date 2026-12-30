@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geomag/geomag.dart';
@@ -12,6 +13,8 @@ import '../../prayer_times/domain/city.dart';
 import '../../prayer_times/domain/prayer_times_repository.dart';
 import '../../prayer_times/presentation/location_form.dart';
 import '../domain/qibla.dart';
+
+enum QiblaAlignment { weak, off, aligned }
 
 class QiblaController extends ChangeNotifier {
   QiblaController(this._device, this._prefs, this.cities) {
@@ -29,7 +32,12 @@ class QiblaController extends ChangeNotifier {
   StreamSubscription<CompassEvent>? _sub;
   Timer? _wait;
   String? name, status, issue;
-  double? bearing, heading, accuracy;
+  double? bearing, accuracy, distanceKm;
+
+  /// قراءة البوصلة والاستقامة منفصلتان كي لا تُبنى الشاشة مع كل قراءة.
+  final heading = ValueNotifier<double?>(null);
+  final alignment = ValueNotifier(QiblaAlignment.off);
+  final _sinceBuzz = Stopwatch();
   double declination = 0;
   bool? stable;
   bool noSensor = false, busy = false, _disposed = false;
@@ -37,6 +45,7 @@ class QiblaController extends ChangeNotifier {
   void _apply(String label, double lat, double lon) {
     name = label;
     bearing = qiblaBearing(lat, lon);
+    distanceKm = kaabaDistanceKm(lat, lon);
     declination = GeoMag().calculate(lat, lon, 0, DateTime.now()).dec;
   }
 
@@ -44,6 +53,7 @@ class QiblaController extends ChangeNotifier {
     _apply(label, lat, lon);
     status = 'محدد';
     issue = null;
+    _align();
     notifyListeners();
     await _prefs?.setString('qibla.name', label);
     await _prefs?.setDouble('qibla.lat', lat);
@@ -80,17 +90,48 @@ class QiblaController extends ChangeNotifier {
     if (events == null) return _fail();
     _sub = events.listen((e) {
       final h = e.heading;
-      if (h == null) return;
-      _wait?.cancel();
-      noSensor = false;
-      heading = h;
-      accuracy = e.accuracy;
-      _samples.add(h);
-      if (_samples.length > 10) _samples.removeAt(0);
-      stable = isStable(_samples);
-      if ((accuracy ?? 0) >= 45 && stable != null) stable = false;
-      notifyListeners();
+      if (h != null) addReading(h, e.accuracy);
     }, onError: (_) => _fail());
+  }
+
+  /// ‏-1 دقة غير موثوقة، و45 دقة منخفضة.
+  bool get _weakSensor =>
+      accuracy != null && (accuracy! < 0 || accuracy! >= 45);
+
+  @visibleForTesting
+  void addReading(double h, double? newAccuracy) {
+    _wait?.cancel();
+    final before = (heading.value == null, noSensor, stable, accuracy);
+    noSensor = false;
+    accuracy = newAccuracy;
+    _samples.add(h);
+    if (_samples.length > 10) _samples.removeAt(0);
+    stable = _weakSensor ? false : isStable(_samples);
+    heading.value = h;
+    _align();
+    if (before != (false, noSensor, stable, accuracy)) notifyListeners();
+  }
+
+  void _align() {
+    final h = heading.value, b = bearing;
+    final next = stable == false
+        ? QiblaAlignment.weak
+        : stable == true &&
+              h != null &&
+              b != null &&
+              isFacingQibla(trueHeading(h, declination), b)
+        ? QiblaAlignment.aligned
+        : QiblaAlignment.off;
+    if (next == alignment.value) return;
+    alignment.value = next;
+    // مهلة تمنع تكرار الاهتزاز عند تذبذب القراءة على حد الهامش.
+    if (next == QiblaAlignment.aligned &&
+        (!_sinceBuzz.isRunning || _sinceBuzz.elapsedMilliseconds > 2000)) {
+      _sinceBuzz
+        ..reset()
+        ..start();
+      HapticFeedback.lightImpact();
+    }
   }
 
   void _fail() {
@@ -101,6 +142,7 @@ class QiblaController extends ChangeNotifier {
   void recheck() {
     _samples.clear();
     stable = null;
+    _align();
     notifyListeners();
   }
 
@@ -114,6 +156,8 @@ class QiblaController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     stop();
+    heading.dispose();
+    alignment.dispose();
     super.dispose();
   }
 }
@@ -197,7 +241,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: c,
     builder: (context, _) {
-      final bearing = c.bearing, heading = c.heading;
+      final bearing = c.bearing, distance = c.distanceKm;
       final quality = switch (c.stable) {
         null => 'جارٍ فحص القراءة…',
         false => 'قراءة غير مستقرة',
@@ -251,37 +295,92 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
           ],
           if (c.noSensor)
             const Muted('البوصلة غير متاحة على هذا الجهاز.')
-          else if (bearing != null && heading != null) ...[
+          else if (bearing != null && c.heading.value != null) ...[
             const SizedBox(height: 12),
+            ValueListenableBuilder(
+              valueListenable: c.alignment,
+              builder: (context, state, _) => _AlignmentBar(state),
+            ),
             const Icon(Icons.arrow_drop_down, size: 32),
             Center(
-              child: Transform.rotate(
-                angle: -trueHeading(heading, c.declination) * math.pi / 180,
-                child: CustomPaint(
-                  size: const Size.square(260),
-                  painter: _Dial(
-                    bearing,
-                    Theme.of(context).colorScheme.onSurface,
+              child: RepaintBoundary(
+                child: ValueListenableBuilder(
+                  valueListenable: c.heading,
+                  // القرص يُرسم مرة، ويتغير دورانه فقط.
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      size: const Size.square(260),
+                      painter: _Dial(
+                        bearing,
+                        Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  builder: (context, heading, dial) => Transform.rotate(
+                    angle:
+                        -trueHeading(heading ?? 0, c.declination) *
+                        math.pi /
+                        180,
+                    child: dial,
                   ),
                 ),
               ),
             ),
             Muted(quality, align: TextAlign.center),
-            if (c.stable == false)
-              const Panel(
-                child: Text(
-                  'القراءة غير مستقرة: حرّكي الهاتف على شكل الرقم ٨، وأبعديه عن المعادن والمغناطيس.',
-                ),
-              ),
             OutlinedButton(
               onPressed: _calibrate,
               child: const Text('معايرة البوصلة'),
+            ),
+          ],
+          if (bearing != null && distance != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'المسافة إلى الكعبة: ${arabicNumber(distance.round())} كم',
+              textAlign: TextAlign.center,
+            ),
+            Text(
+              'اتجاه القبلة من الشمال: ${arabicNumber(bearing.round() % 360)}°',
+              textAlign: TextAlign.center,
             ),
           ],
         ],
       );
     },
   );
+}
+
+class _AlignmentBar extends StatelessWidget {
+  const _AlignmentBar(this.state);
+  final QiblaAlignment state;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final aligned = state == QiblaAlignment.aligned;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: aligned ? colors.primary : colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          switch (state) {
+            QiblaAlignment.aligned => 'أنت الآن باتجاه القبلة الصحيحة ✓',
+            QiblaAlignment.off => 'وجّه جهازك نحو علامة الكعبة',
+            QiblaAlignment.weak => 'حرّك جهازك على شكل ٨ للمعايرة',
+          },
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: aligned ? colors.onPrimary : colors.onSurface,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Dial extends CustomPainter {

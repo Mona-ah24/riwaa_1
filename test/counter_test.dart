@@ -52,7 +52,7 @@ void main() {
     expect(session.count, 2);
   });
 
-  testWidgets('العدّ يقف عند الهدف وينتقل مرة واحدة ويُحفَظ', (tester) async {
+  testWidgets('العدّ يكتمل ثم يصفّر وينتقل مرة واحدة', (tester) async {
     final prefs = await SharedPreferences.getInstance();
     final state = AzkarState(prefs);
     addTearDown(state.dispose);
@@ -81,21 +81,29 @@ void main() {
     expect(state.count('morning/a'), 2);
 
     await tester.pump(DhikrCounterScreen.advanceDelay);
+    expect(state.count('morning/a'), 0);
     expect(find.text('نص ثان'), findsOneWidget);
     await tester.pump(DhikrCounterScreen.advanceDelay * 2);
     expect(find.text('نص ثان'), findsOneWidget);
     expect(state.count('morning/b'), 0);
 
-    await tap(tester, 'السابق');
-    expect(ring('٢'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('السابق'), findsNothing);
+    expect(find.text('التالي'), findsNothing);
+    await tester.fling(find.text('نص ثان'), const Offset(200, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(ring('٠'), findsOneWidget);
     await tester.pump(DhikrCounterScreen.advanceDelay * 2);
     expect(find.text('نص أول'), findsOneWidget);
 
     final restored = AzkarState(prefs);
     addTearDown(restored.dispose);
-    expect(restored.count('morning/a'), 2);
+    expect(restored.count('morning/a'), 0);
     expect(restored.count('evening/a'), 0);
 
+    await tester.pumpAndSettle();
+    await tap(tester, 'نص أول');
+    expect(ring('١'), findsOneWidget);
     await tap(tester, 'تصفير العداد');
     expect(ring('٠'), findsOneWidget);
     expect(state.count('morning/a'), 0);
@@ -166,7 +174,7 @@ void main() {
   }
 
   for (final category in ['morning', 'personal']) {
-    testWidgets('المكتمل يبدأ من جديد وغيره يعود لموضعه: $category', (
+    testWidgets('اكتمال التصنيف يبدأ من أول ذكر: $category', (
       tester,
     ) async {
       final prefs = await SharedPreferences.getInstance();
@@ -202,8 +210,9 @@ void main() {
       expect(ring('١'), findsOneWidget);
 
       await tap(tester, 'احسبي تكرارًا');
-      // لا تصفير والشاشة مفتوحة.
       expect(ring('٢'), findsOneWidget);
+      await tester.pump(DhikrCounterScreen.advanceDelay);
+      expect(ring('٠'), findsOneWidget);
 
       await reopen();
       expect(find.text('نص أول'), findsOneWidget);
@@ -240,5 +249,98 @@ void main() {
     await swipe(-200);
     expect(session.selected, 0);
     expect(session.count, 1);
+  });
+
+  testWidgets('السحب على بطاقة نص بلا عدد ينتقل دون دوران', (tester) async {
+    final state = AzkarState();
+    addTearDown(state.dispose);
+    await show(
+      tester,
+      DhikrCounterScreen(
+        repository: const _Repository([
+          Dhikr(id: 'a', text: 'نص أول'),
+          Dhikr(id: 'b', text: 'نص ثان'),
+        ]),
+        state: state,
+        categoryId: 'wake',
+      ),
+    );
+    Future<void> swipe(String text, double dx) async {
+      await tester.fling(find.text(text), Offset(dx, 0), 1000);
+      await tester.pumpAndSettle();
+    }
+
+    await swipe('نص أول', 200); // لا شيء قبل الأول
+    expect(find.text('نص أول'), findsOneWidget);
+    await swipe('نص أول', -200);
+    expect(find.text('نص ثان'), findsOneWidget);
+    await swipe('نص ثان', -200); // لا شيء بعد الأخير
+    expect(find.text('نص ثان'), findsOneWidget);
+    await swipe('نص ثان', 200);
+    expect(find.text('نص أول'), findsOneWidget);
+    expect(state.count('wake/a'), 0);
+  });
+
+  const pair = _Repository([
+    Dhikr(id: 'a', text: 'نص أول', target: 2),
+    Dhikr(id: 'b', text: 'نص ثان', target: 3),
+  ]);
+
+  Future<AzkarState> openPair(
+    WidgetTester tester,
+    Map<String, Object> saved,
+  ) async {
+    SharedPreferences.setMockInitialValues(saved);
+    final state = AzkarState(await SharedPreferences.getInstance());
+    addTearDown(state.dispose);
+    await show(
+      tester,
+      DhikrCounterScreen(
+        repository: pair,
+        state: state,
+        categoryId: 'morning',
+      ),
+    );
+    return state;
+  }
+
+  testWidgets('العدّاد يبدأ من صفر عند الدخول', (tester) async {
+    await openPair(tester, {'azkar.count.morning/a': 2});
+    expect(ring('٠'), findsOneWidget);
+    expect(find.text('اكتمل'), findsNothing);
+  });
+
+  testWidgets('العدّ الجزئي يبقى عند الدخول', (tester) async {
+    await openPair(tester, {'azkar.count.morning/a': 1});
+    expect(ring('١'), findsOneWidget);
+  });
+
+  testWidgets('رسالة الإتمام تظهر كل مرة، ويبقى على الذكر', (tester) async {
+    await openPair(tester, {});
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    for (var round = 0; round < 2; round++) {
+      await tap(tester, 'احسبي تكرارًا');
+      await tap(tester, 'احسبي تكرارًا');
+      expect(find.text('أحسنت وبارك الله فيك'), findsOneWidget);
+      await tester.pump(DhikrCounterScreen.advanceDelay);
+      expect(ring('٠'), findsOneWidget);
+      expect(find.text('نص أول'), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('السحب: الجديد من اليمين والسابق يخرج يسارًا', (tester) async {
+    await openPair(tester, {});
+    final middle = tester.getCenter(find.text('نص أول')).dx;
+    await tester.fling(find.text('نص أول'), const Offset(-200, 0), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(find.text('نص ثان')).dx, greaterThan(middle));
+    expect(tester.getCenter(find.text('نص أول')).dx, lessThan(middle));
+    await tester.pumpAndSettle();
   });
 }

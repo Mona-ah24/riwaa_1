@@ -6,6 +6,7 @@ import '../../../core/widgets/riwaa_widgets.dart';
 import '../../statistics/presentation/reading_tracker.dart';
 import '../data/tanzil_repository.dart';
 import '../domain/quran_repository.dart';
+import 'qcf_page.dart';
 import 'reading_preferences.dart';
 import 'reading_state.dart';
 
@@ -59,6 +60,42 @@ class _MushafViewState extends State<MushafView> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  int _juzOf(int offset) {
+    var juz = 1;
+    while (juz < 30 &&
+        widget.repository.page('j${juz + 1}')!.ayahs.first.offset <= offset) {
+      juz++;
+    }
+    return juz;
+  }
+
+  Widget _pageBody(int number, List<QuranAyah> ayahs) {
+    final amiri = _PageText(
+      repository: widget.repository,
+      ayahs: ayahs,
+      size: widget.settings.readingSize,
+      marked: _marked,
+      onAyah: _ayah,
+    );
+    final layout = widget.repository.printed;
+    if (!widget.settings.madani ||
+        layout == null ||
+        !layout.fontsAvailable) {
+      return amiri;
+    }
+    return QcfPage(
+      key: ValueKey('qcf$number'),
+      layout: layout,
+      number: number,
+      repository: widget.repository,
+      ayahs: ayahs,
+      juz: _juzOf(ayahs.first.offset),
+      marked: _marked,
+      onAyah: _ayah,
+      fallback: amiri,
+    );
   }
 
   Future<void> _jump() async {
@@ -154,12 +191,9 @@ class _MushafViewState extends State<MushafView> {
           },
           itemBuilder: (context, i) {
             final ayahs = widget.repository.page('p${i + 1}')!.ayahs.toList();
-            final text = _PageText(
-              repository: widget.repository,
-              ayahs: ayahs,
-              size: widget.settings.readingSize,
-              marked: _marked,
-              onAyah: _ayah,
+            final text = ListenableBuilder(
+              listenable: widget.settings,
+              builder: (context, _) => _pageBody(i + 1, ayahs),
             );
             // المؤقّت للصفحة الظاهرة فقط، لا للمجاورة.
             if (i + 1 != _page) return text;
