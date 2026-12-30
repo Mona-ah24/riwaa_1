@@ -1,3 +1,4 @@
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,8 @@ import 'package:riwaa_app/features/quran/presentation/reading_state.dart';
 import 'package:riwaa_app/features/settings/presentation/pages/settings_page.dart';
 import 'package:riwaa_app/features/settings/domain/entities/app_settings.dart';
 import 'package:riwaa_app/features/settings/domain/repositories/settings_repository.dart';
+import 'package:riwaa_app/core/database/app_database.dart';
+import 'package:riwaa_app/features/khatmah/presentation/khatmah_reminder.dart';
 import 'package:riwaa_app/features/tasbeeh/presentation/tasbeeh_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,6 +37,7 @@ Future<void> start(
   WidgetTester tester, {
   double width = 390,
   double textScale = 1,
+  AppDatabase? database,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 844);
@@ -53,6 +57,8 @@ Future<void> start(
       prayerRepository: AlAdhanRepository(
         MockClient((_) async => http.Response('unexpected request', 500)),
       ),
+      database: database,
+      khatmahReminder: const SilentKhatmahReminder(),
     ),
   );
   await tester.pumpAndSettle();
@@ -240,4 +246,29 @@ void main() {
       expect(restoredAz.personal.single.repeatCount, 3);
     },
   );
+
+  testWidgets('من الرئيسية إلى ختمة جديدة ثم شاشة المتابعة', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await start(tester, database: db);
+
+    await open(tester, 'ختمتي');
+    expect(find.text('لا توجد ختمة بعد'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('khatmah-empty-create')));
+    await tester.pumpAndSettle();
+    expect(find.text('نوع الختمة'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('ابدأ الختمة'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('ابدأ الختمة'));
+    await tester.pumpAndSettle();
+
+    // شاشة متابعة الختمة الجديدة.
+    expect(find.text('ورد اليوم'), findsOneWidget);
+    expect(find.text('أكملت الورد'), findsOneWidget);
+  });
 }

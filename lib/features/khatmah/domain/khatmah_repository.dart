@@ -38,6 +38,14 @@ abstract interface class KhatmahRepository {
     required int minute,
   });
   Future<void> delete(int khatmahId);
+
+  /// إعادة ضبط: يُمحى سجل التقدم ويعود للبداية، وتبقى الختمة وجدولها.
+  Future<void> resetProgress(
+    int khatmahId, {
+    required int surah,
+    required int ayah,
+    required int offset,
+  });
 }
 
 /// تحويل إزاحة الآية إلى سورة وآية، وبالعكس.

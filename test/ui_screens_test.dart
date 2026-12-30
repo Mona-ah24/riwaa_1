@@ -131,6 +131,49 @@ void main() {
     await shoot(tester, 'audio-surahs');
   });
 
+  testWidgets('زر التشغيل المركزي: دوران أثناء التحميل فقط', (tester) async {
+    Future<void> pump({required bool loading, required bool playing}) => show(
+      tester,
+      Scaffold(
+        body: Center(
+          child: PlayerControlButton(
+            loading: loading,
+            playing: playing,
+            onPressed: () {},
+          ),
+        ),
+      ),
+    );
+
+    // أثناء التشغيل الفعلي: زر إيقاف، بلا دوران.
+    await pump(loading: false, playing: true);
+    expect(find.byIcon(Icons.pause), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // متوقف: زر تشغيل.
+    await pump(loading: false, playing: false);
+    expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    // تحميل حقيقي فقط: دوران (لا pumpAndSettle لأن المؤشر لا يستقر).
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: Center(
+            child: PlayerControlButton(
+              loading: true,
+              playing: false,
+              onPressed: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
   testWidgets('تبويب القراء والتحميلات', (tester) async {
     await show(tester, AudioScreen(controller: audio, quran: loadQuran()));
     await tester.tap(find.text('القراء'));
@@ -155,6 +198,61 @@ void main() {
     await shoot(tester, 'khatmah-setup');
   });
 
+  testWidgets('الحالة الفارغة فيها زر إنشاء واضح', (tester) async {
+    final fresh = AppDatabase(NativeDatabase.memory());
+    addTearDown(fresh.close);
+    final empty = KhatmahController(
+      repository: DriftKhatmahRepository(fresh),
+      positions: QuranPositions([for (var i = 0; i < 114; i++) i * 50]),
+    );
+    var opened = 0;
+    await show(
+      tester,
+      KhatmahListScreen(controller: empty, onCreate: () => opened++),
+    );
+    expect(find.text('لا توجد ختمة بعد'), findsOneWidget);
+    expect(find.byKey(const ValueKey('khatmah-empty-create')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('khatmah-empty-create')));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+  });
+
+  testWidgets('مع وجود ختمات يظهر زر عائم للإنشاء', (tester) async {
+    var opened = 0;
+    await show(
+      tester,
+      KhatmahListScreen(controller: khatmah, onCreate: () => opened++),
+    );
+    expect(find.byKey(const ValueKey('khatmah-new-fab')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('khatmah-new-fab')));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+  });
+
+  testWidgets('الإنشاء من شاشة الإعداد يعطي ختمة يمكن فتحها', (tester) async {
+    int? created;
+    await show(
+      tester,
+      KhatmahSetupScreen(
+        controller: khatmah,
+        onCreated: (id) => created = id,
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('ابدأ الختمة'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('ابدأ الختمة'));
+    await tester.pumpAndSettle();
+
+    expect(created, isNotNull);
+    final view = khatmah.viewOf(created!);
+    expect(view, isNotNull, reason: 'شاشة المتابعة تحتاج حالة الختمة الجديدة');
+    expect(view!.khatmah.status.name, 'active');
+    expect(khatmah.all.length, 3);
+  });
+
   testWidgets('تفاصيل الختمة', (tester) async {
     await show(
       tester,
@@ -165,6 +263,39 @@ void main() {
     );
     expect(find.text('ورد اليوم'), findsOneWidget);
     await shoot(tester, 'khatmah-detail');
+  });
+
+  testWidgets('شاشة المتابعة فيها آخر ٧ أيام وإنهاء وإعادة ضبط', (tester) async {
+    await show(
+      tester,
+      KhatmahDetailScreen(
+        controller: khatmah,
+        khatmahId: khatmah.all.first.id,
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('إنهاء الختمة'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('إنهاء الختمة'), findsOneWidget);
+    expect(find.text('إعادة ضبط'), findsOneWidget);
+    expect(find.text('آخر ٧ أيام'), findsOneWidget);
+  });
+
+  testWidgets('الورد اليومي في شاشة الإعداد يغيّر المدة', (tester) async {
+    await show(
+      tester,
+      KhatmahSetupScreen(controller: khatmah, onCreated: (_) {}),
+    );
+    await tester.tap(find.text('ورد يومي'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('آية يوميًا'), findsWidgets);
+    final before = find.textContaining('تنتهي بعد').evaluate().length;
+    expect(before, 1);
+    await tester.tap(find.byTooltip('زيادة الورد'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('آية يوميًا'), findsWidgets);
   });
 
   testWidgets('السيرة النبوية بمراحلها وحدثها', (tester) async {

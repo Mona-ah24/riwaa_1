@@ -160,8 +160,12 @@ class AudioController extends ChangeNotifier {
       _loaded = true;
       _restored = false;
       _duration = player.duration ?? _duration;
-      await player.play();
       _playing = true;
+      // play() لا تكتمل إلا بالتوقف أو الانتهاء، فلا تُنتظر هنا وإلا بقي
+      // زر التشغيل في حالة تحميل ما دام الصوت شغالًا.
+      _loading = false;
+      notifyListeners();
+      unawaited(player.play());
       onSurahStarted?.call(surah);
       await settings.saveResume(reciter.id, surah, start);
     } on AudioException catch (e) {
@@ -234,7 +238,8 @@ class AudioController extends ChangeNotifier {
       _playing = false;
       _savePosition();
     } else {
-      await player.play();
+      // نفس السبب: لا ننتظر اكتمال play.
+      unawaited(player.play());
       _playing = true;
     }
     notifyListeners();

@@ -6,8 +6,7 @@ import '../domain/khatmah.dart';
 import '../domain/khatmah_plan.dart';
 import 'khatmah_controller.dart';
 
-String percentLabel(double ratio) =>
-    '${arabicNumber((ratio * 100).round())}٪';
+String percentLabel(double ratio) => '${arabicNumber((ratio * 100).round())}٪';
 
 String dayLabel(DateTime date) =>
     '${arabicNumber(date.day)}/${arabicNumber(date.month)}/${arabicNumber(date.year)}';
@@ -47,58 +46,73 @@ class _KhatmahListScreenState extends State<KhatmahListScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('ختمتي')),
-    body: ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
-        final all = widget.controller.all;
-        if (all.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.all(17),
-            child: EmptyPanel(
-              icon: Icons.auto_stories_outlined,
-              title: 'لا توجد ختمة بعد',
-              detail: 'أنشئي ختمة قراءة أو استماع، وحددي مدة إن أردت.',
-              // زر الإنشاء في الأعلى.
-              key: const ValueKey('khatmah-empty'),
-            ),
-          );
-        }
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(17, 8, 17, 16),
-          children: [
-            Row(
-              children: [
-                Flexible(
-                  child: OutlinedButton.icon(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
+      final all = widget.controller.all;
+      return Scaffold(
+        appBar: AppBar(title: const Text('ختمتي')),
+        // زر الإنشاء ظاهر دائمًا: في الحالة الفارغة داخل الصفحة، ومع الختمات
+        // كزر عائم حتى لا يغيب عند التمرير.
+        floatingActionButton: all.isEmpty
+            ? null
+            : FloatingActionButton.extended(
+                key: const ValueKey('khatmah-new-fab'),
+                onPressed: widget.onCreate,
+                icon: const Icon(Icons.add),
+                label: const Text('ختمة جديدة'),
+              ),
+        body: all.isEmpty
+            ? ListView(
+                padding: const EdgeInsets.fromLTRB(17, 8, 17, 16),
+                children: [
+                  const EmptyPanel(
+                    icon: Icons.auto_stories_outlined,
+                    title: 'لا توجد ختمة بعد',
+                    detail: 'أنشئي ختمة قراءة أو استماع، وحددي مدة إن أردت.',
+                    key: ValueKey('khatmah-empty'),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    key: const ValueKey('khatmah-empty-create'),
                     onPressed: widget.onCreate,
-                    icon: const Icon(Icons.add, size: 18),
+                    icon: const Icon(Icons.add),
                     label: const Text('ختمة جديدة'),
                   ),
-                ),
-                const SizedBox(width: 6),
-                TextButton(
-                  onPressed: () => setState(() => editing = !editing),
-                  child: Text(editing ? 'تم' : 'تعديل'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            for (final khatmah in all)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _KhatmahCard(
-                  controller: widget.controller,
-                  khatmah: khatmah,
-                  editing: editing,
-                  onOpen: () => widget.onOpenDetail?.call(khatmah.id),
-                ),
+                  const SizedBox(height: 8),
+                  const Muted(
+                    'يمكنك فتح أكثر من ختمة في نفس الوقت، لكل واحدة تقدمها.',
+                    align: TextAlign.center,
+                  ),
+                ],
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(17, 8, 17, 88),
+                children: [
+                  Row(
+                    children: [
+                      const Flexible(child: SectionTitle('ختماتي')),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => setState(() => editing = !editing),
+                        child: Text(editing ? 'تم' : 'تعديل'),
+                      ),
+                    ],
+                  ),
+                  for (final khatmah in all)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _KhatmahCard(
+                        controller: widget.controller,
+                        khatmah: khatmah,
+                        editing: editing,
+                        onOpen: () => widget.onOpenDetail?.call(khatmah.id),
+                      ),
+                    ),
+                ],
               ),
-          ],
-        );
-      },
-    ),
+      );
+    },
   );
 }
 
@@ -202,7 +216,9 @@ class _KhatmahCard extends StatelessWidget {
                   TextButton(
                     onPressed: () async {
                       final name = await promptName(context, khatmah.name);
-                      if (name != null) await controller.rename(khatmah.id, name);
+                      if (name != null) {
+                        await controller.rename(khatmah.id, name);
+                      }
                     },
                     child: const Text('تعديل الاسم'),
                   ),
@@ -224,7 +240,9 @@ class _KhatmahCard extends StatelessWidget {
                           ? controller.resume(khatmah.id)
                           : controller.pause(khatmah.id),
                       child: Text(
-                        status == KhatmahStatus.paused ? 'استئناف' : 'إيقاف مؤقت',
+                        status == KhatmahStatus.paused
+                            ? 'استئناف'
+                            : 'إيقاف مؤقت',
                       ),
                     ),
                 ],
@@ -259,7 +277,11 @@ Future<String?> promptName(BuildContext context, String initial) async {
   return value;
 }
 
-Future<bool> confirm(BuildContext context, String message, String action) async =>
+Future<bool> confirm(
+  BuildContext context,
+  String message,
+  String action,
+) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -295,7 +317,11 @@ class KhatmahSetupScreen extends StatefulWidget {
 class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
   final name = TextEditingController();
   KhatmahType type = KhatmahType.reading;
-  int? days = 30;
+
+  /// 0 = تاريخ الانتهاء، 1 = ورد يومي، 2 = بلا مدة.
+  int mode = 0;
+  int days = 30;
+  int? dailyAyahs;
   int startSurah = 1;
   int startAyah = 1;
   bool reminder = true;
@@ -314,9 +340,15 @@ class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
       startSurah,
       startAyah,
     );
-    final daily = days == null
-        ? null
-        : KhatmahPlan.distribute(startOffset: startOffset, days: days!);
+    final remaining = KhatmahPlan.totalAyahs - startOffset;
+    // الورد اليومي الافتراضي: ما يختم المصحف في ثلاثين يومًا.
+    final suggestedDaily = (remaining / 30).ceil().clamp(1, remaining);
+    final daily = dailyAyahs ?? suggestedDaily;
+    final schedule = switch (mode) {
+      0 => KhatmahPlan.distribute(startOffset: startOffset, days: days),
+      1 => KhatmahPlan.byDaily(startOffset: startOffset, daily: daily),
+      _ => const <KhatmahDay>[],
+    };
     return Scaffold(
       appBar: AppBar(
         title: const Text('ختمة جديدة'),
@@ -347,11 +379,11 @@ class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
           ),
           const SectionTitle('طريقة تحديد الختمة'),
           ChoiceStrip(
-            labels: const ['تاريخ الانتهاء', 'بلا مدة'],
-            index: days == null ? 1 : 0,
-            onChanged: (value) => setState(() => days = value == 1 ? null : 30),
+            labels: const ['تاريخ الانتهاء', 'ورد يومي', 'بلا مدة'],
+            index: mode,
+            onChanged: (value) => setState(() => mode = value),
           ),
-          if (days != null) ...[
+          if (mode == 0) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
@@ -364,6 +396,50 @@ class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
                     onSelected: (_) => setState(() => days = option),
                   ),
               ],
+            ),
+          ],
+          if (mode == 1) ...[
+            const SizedBox(height: 8),
+            Panel(
+              child: Row(
+                children: [
+                  IconButton.filledTonal(
+                    tooltip: 'تقليل الورد',
+                    onPressed: daily > 1
+                        ? () => setState(
+                            () => dailyAyahs = (daily - 5).clamp(1, remaining),
+                          )
+                        : null,
+                    icon: const Icon(Icons.remove),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(
+                          '${arabicNumber(daily)} آية يوميًا',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
+                          ),
+                        ),
+                        Muted(
+                          'تنتهي بعد ${arabicNumber(KhatmahPlan.daysForDaily(startOffset: startOffset, daily: daily))} يومًا',
+                          align: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'زيادة الورد',
+                    onPressed: daily < remaining
+                        ? () => setState(
+                            () => dailyAyahs = (daily + 5).clamp(1, remaining),
+                          )
+                        : null,
+                    icon: const Icon(Icons.add),
+                  ),
+                ],
+              ),
             ),
           ],
           const SectionTitle('موضع البداية'),
@@ -401,7 +477,7 @@ class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
               ],
             ),
           ),
-          if (daily != null && daily.isNotEmpty)
+          if (schedule.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Panel(
@@ -418,13 +494,13 @@ class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
                     ),
                     const SizedBox(height: 2),
                     Muted(
-                      'نحو ${arabicNumber(daily.first.length)} آية يوميًا، '
-                      'من ${widget.controller.labelOf(daily.first.from)} '
-                      'إلى ${widget.controller.labelOf(daily.first.to - 1)}',
+                      'نحو ${arabicNumber(schedule.first.length)} آية يوميًا، '
+                      'من ${widget.controller.labelOf(schedule.first.from)} '
+                      'إلى ${widget.controller.labelOf(schedule.first.to - 1)}',
                     ),
                     Muted(
-                      '${arabicNumber(daily.length)} يومًا · '
-                      'ينتهي ${dayLabel(DateTime.now().add(Duration(days: daily.length - 1)))}',
+                      '${arabicNumber(schedule.length)} يومًا · '
+                      'ينتهي ${dayLabel(DateTime.now().add(Duration(days: schedule.length - 1)))}',
                     ),
                   ],
                 ),
@@ -458,8 +534,9 @@ class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
                       ),
                     );
                     if (picked == null) return;
-                    setState(() =>
-                        reminderMinute = picked.hour * 60 + picked.minute);
+                    setState(
+                      () => reminderMinute = picked.hour * 60 + picked.minute,
+                    );
                   },
                 ),
               ],
@@ -477,17 +554,33 @@ class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
 
   Future<void> _create() async {
     setState(() => busy = true);
-    final khatmah = await widget.controller.create(
-      type: type,
-      name: name.text,
-      days: days,
-      startSurah: startSurah,
-      startAyah: startAyah,
-      reminderEnabled: reminder,
-      reminderMinute: reminderMinute,
+    final startOffset = widget.controller.positions.offsetOf(
+      startSurah,
+      startAyah,
     );
-    if (!mounted) return;
-    widget.onCreated(khatmah.id);
+    final remaining = KhatmahPlan.totalAyahs - startOffset;
+    final effectiveDaily =
+        dailyAyahs ?? (remaining / 30).ceil().clamp(1, remaining);
+    try {
+      final khatmah = await widget.controller.create(
+        type: type,
+        name: name.text,
+        days: mode == 0 ? days : null,
+        dailyAyahs: mode == 1 ? effectiveDaily : null,
+        startSurah: startSurah,
+        startAyah: startAyah,
+        reminderEnabled: reminder,
+        reminderMinute: reminderMinute,
+      );
+      if (!mounted) return;
+      widget.onCreated(khatmah.id);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذّر إنشاء الختمة، حاولي مرة أخرى.')),
+      );
+    }
   }
 }
 
@@ -638,10 +731,13 @@ class KhatmahDetailScreen extends StatelessWidget {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => onOpenReader?.call(
-                            khatmah.startSurah,
-                            khatmah.startAyah,
-                          ),
+                          // موضع القراءة الحالي، لا بداية الختمة.
+                          onPressed: () {
+                            final (surah, ayah) = controller.positions.of(
+                              view.current,
+                            );
+                            onOpenReader?.call(surah, ayah);
+                          },
                           child: const Text('افتحي المصحف'),
                         ),
                       ),
@@ -666,7 +762,9 @@ class KhatmahDetailScreen extends StatelessWidget {
                           children: [
                             Text(
                               'أنت متأخرة ${arabicNumber(view.lag)} آية عن الجدول',
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Muted(
@@ -710,6 +808,31 @@ class KhatmahDetailScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'آخر ٧ أيام',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const Spacer(),
+                      Flexible(
+                        child: Muted(
+                          '${arabicNumber(_weekDone(view))} أيام فيها تقدم',
+                          align: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _WeekStrip(view: view),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   const Text(
                     'سجل التقدم',
                     style: TextStyle(fontWeight: FontWeight.w700),
@@ -720,7 +843,9 @@ class KhatmahDetailScreen extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 3),
                       child: Row(
                         children: [
-                          Expanded(child: Muted(controller.labelOf(entry.offset))),
+                          Expanded(
+                            child: Muted(controller.labelOf(entry.offset)),
+                          ),
                           Muted(
                             '${_sourceLabel(entry.source)} · ${dayLabel(entry.updatedAt)}',
                           ),
@@ -783,11 +908,119 @@ class KhatmahDetailScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (khatmah.status != KhatmahStatus.completed)
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () async {
+                        final ok = await confirm(
+                          context,
+                          'إنهاء «${khatmah.name}» الآن وتسجيلها مكتملة؟',
+                          'إنهاء',
+                        );
+                        if (ok) await controller.finish(khatmah.id);
+                      },
+                      child: const Text('إنهاء الختمة'),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      final ok = await confirm(
+                        context,
+                        'إعادة ضبط التقدم إلى بداية الختمة؟ يبقى الجدول كما هو.',
+                        'إعادة ضبط',
+                      );
+                      if (ok) await controller.reset(khatmah.id);
+                    },
+                    child: const Text('إعادة ضبط'),
+                  ),
+                ),
+              ],
+            ),
           ],
         );
       },
     ),
   );
+}
+
+int _weekDone(KhatmahView view) {
+  final now = DateTime.now();
+  var count = 0;
+  for (var i = 6; i >= 0; i--) {
+    if (view.didProgressOn(now.subtract(Duration(days: i)))) count++;
+  }
+  return count;
+}
+
+/// شريط آخر سبعة أيام: دائرة مملوءة لكل يوم سُجّل فيه تقدم.
+class _WeekStrip extends StatelessWidget {
+  const _WeekStrip({required this.view});
+  final KhatmahView view;
+
+  static const _names = [
+    'اثنين',
+    'ثلاثاء',
+    'أربعاء',
+    'خميس',
+    'جمعة',
+    'سبت',
+    'أحد',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return Row(
+      children: [
+        for (var i = 6; i >= 0; i--)
+          Expanded(
+            child: Builder(
+              builder: (context) {
+                final day = now.subtract(Duration(days: i));
+                final done = view.didProgressOn(day);
+                return Column(
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: done ? context.tint : Colors.transparent,
+                        border: Border.all(
+                          color: done ? RiwaaColors.gold : context.line,
+                        ),
+                      ),
+                      child: done
+                          ? Icon(Icons.check, size: 15, color: context.brand)
+                          : Text(
+                              arabicNumber(day.day),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: context.muted,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _names[day.weekday - 1],
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: TextStyle(fontSize: 9, color: context.muted),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 String _sourceLabel(String source) => switch (source) {

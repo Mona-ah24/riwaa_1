@@ -135,6 +135,74 @@ void main() {
     );
   });
 
+  test('ختمة بلا مدة تبدأ من موضعها لا من أول المصحف', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repository = DriftKhatmahRepository(db, clock: () => createdAt);
+    final controller = KhatmahController(
+      repository: repository,
+      positions: fakePositions(),
+      clock: () => createdAt,
+    );
+    // السورة ٥٠ في المواضع الوهمية تبدأ عند ٤٩ × ٥٠.
+    final khatmah = await controller.create(
+      type: KhatmahType.reading,
+      startSurah: 50,
+      startAyah: 1,
+    );
+    final view = controller.viewOf(khatmah.id)!;
+    expect(view.schedule, isEmpty);
+    expect(view.start, 2450);
+    expect(view.ratio, 0);
+    expect(view.remaining, KhatmahPlan.totalAyahs - 2450);
+  });
+
+  test('الورد اليومي يحدد المدة والجدول', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repository = DriftKhatmahRepository(db, clock: () => createdAt);
+    final controller = KhatmahController(
+      repository: repository,
+      positions: fakePositions(),
+      clock: () => createdAt,
+    );
+    final khatmah = await controller.create(
+      type: KhatmahType.reading,
+      dailyAyahs: 20,
+    );
+    final view = controller.viewOf(khatmah.id)!;
+    expect(khatmah.days, (KhatmahPlan.totalAyahs / 20).ceil());
+    expect(view.schedule.length, khatmah.days);
+    expect(view.schedule.first.length, 20);
+    expect(view.schedule.last.to, KhatmahPlan.totalAyahs);
+    expect(view.today?.length, 20);
+  });
+
+  test('إنهاء الختمة يدويًا وإعادة ضبطها', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repository = DriftKhatmahRepository(db, clock: () => createdAt);
+    final controller = KhatmahController(
+      repository: repository,
+      positions: fakePositions(),
+      clock: () => createdAt,
+    );
+    final khatmah = await controller.create(type: KhatmahType.reading, days: 10);
+    await controller.recordReading(500);
+    expect(controller.viewOf(khatmah.id)!.current, 500);
+
+    await controller.reset(khatmah.id);
+    final afterReset = controller.viewOf(khatmah.id)!;
+    expect(afterReset.current, 0);
+    expect(afterReset.khatmah.status, KhatmahStatus.active);
+    expect(afterReset.schedule, isNotEmpty, reason: 'الجدول يبقى بعد الضبط');
+
+    await controller.finish(khatmah.id);
+    final done = controller.all.firstWhere((k) => k.id == khatmah.id);
+    expect(done.status, KhatmahStatus.completed);
+    expect(done.completedAt, isNotNull);
+  });
+
   test('الإيقاف والاستئناف يزيدان أيام التوقف', () async {
     var now = DateTime(2026, 12, 1, 6);
     final db = AppDatabase(NativeDatabase.memory());

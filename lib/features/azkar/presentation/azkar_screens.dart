@@ -148,7 +148,7 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
   Timer? _advance;
   double _dragged = 0;
 
-  /// 1 للتالي (يدخل من اليمين)، -1 للسابق (يدخل من اليسار).
+  /// 1 للتالي (يدخل من اليسار كقلب صفحة المصحف)، -1 للسابق.
   int _direction = 1;
 
   @override
@@ -210,12 +210,13 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
     setState(() => index = value);
   }
 
-  /// السحب لليسار = التالي، ولليمين = السابق، دون دوران.
+  /// مثل قلب صفحات المصحف: السحب لليمين = التالي (يدخل من اليسار)،
+  /// والسحب لليسار = السابق (يدخل من اليمين)، دون دوران.
   void _swipeEnd(DragEndDetails details, int active, int length) {
     final velocity = details.primaryVelocity ?? 0;
     final movement = velocity.abs() > 300 ? velocity : _dragged;
     if (movement.abs() < 50) return;
-    final next = movement < 0 ? active + 1 : active - 1;
+    final next = movement > 0 ? active + 1 : active - 1;
     if (next >= 0 && next < length) _goTo(next);
   }
 
@@ -231,7 +232,15 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
     if (active == length - 1) {
       widget.state.remember(widget.categoryId, _items().first.id);
     }
-    _announceDone();
+    // التهنئة مرة واحدة عند إتمام التصنيف كله، لا بعد كل ذكر.
+    final counted = [
+      for (final x in _items())
+        if (x.target != null) x,
+    ];
+    final categoryDone =
+        counted.isNotEmpty &&
+        counted.every((x) => widget.state.isDone(widget.categoryId, x.id));
+    if (categoryDone) _announceDone();
     _advance?.cancel();
     final moveNext = auto && active + 1 < length;
     _advance = Timer(DhikrCounterScreen.advanceDelay, () {
@@ -367,7 +376,7 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                     child: SlideTransition(
                       position: Tween<Offset>(
                         begin: Offset(
-                          (incoming ? _direction : -_direction).toDouble(),
+                          (incoming ? -_direction : _direction).toDouble(),
                           0,
                         ),
                         end: Offset.zero,

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/riwaa_theme.dart';
 import '../../core/widgets/link_card.dart';
 import '../../core/widgets/riwaa_widgets.dart';
+import '../../features/khatmah/domain/khatmah_plan.dart';
+import '../../features/khatmah/presentation/khatmah_controller.dart';
 import '../../features/prayer_times/domain/prayer_times_repository.dart';
 import '../../features/prayer_times/presentation/prayer_controller.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
@@ -11,10 +14,100 @@ import '../../features/quran/presentation/quran_screens.dart';
 import '../../features/quran/presentation/reading_state.dart';
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key, required this.prayers, required this.reading});
+  const HomePage({
+    super.key,
+    required this.prayers,
+    required this.reading,
+    this.khatmah,
+  });
 
   final PrayerController prayers;
   final ReadingState reading;
+  final KhatmahController? khatmah;
+
+  /// بطاقة الختمة النشطة: النسبة والورد اليومي ومتابعة القراءة.
+  Widget _khatmahCard(BuildContext context) {
+    final controller = khatmah;
+    if (controller == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final active = controller.active;
+        if (active.isEmpty) return const SizedBox.shrink();
+        final khatmah = active.first;
+        final view = controller.viewOf(khatmah.id);
+        if (view == null) return const SizedBox.shrink();
+        final percent = arabicNumber((view.ratio * 100).round());
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Panel(
+            border: RiwaaColors.gold,
+            onTap: () =>
+                context.push('/quran/khatmah/detail?id=${khatmah.id}'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'ختمتي',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: RiwaaColors.gold,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Muted(
+                        khatmah.name,
+                        align: TextAlign.end,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${arabicNumber(view.current)} من ${arabicNumber(KhatmahPlan.totalAyahs)} آية · $percent٪',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: view.ratio,
+                    minHeight: 6,
+                    backgroundColor: context.line,
+                    color: RiwaaColors.gold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Muted(
+                        view.today == null
+                            ? 'المتبقي ${arabicNumber(view.remaining)} آية'
+                            : 'ورد اليوم ${arabicNumber(view.today!.length)} آية',
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => context.push(
+                        '/quran/khatmah/detail?id=${khatmah.id}',
+                      ),
+                      child: const Text('متابعة القراءة'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +156,7 @@ class HomePage extends StatelessWidget {
             },
           ),
           const SizedBox(height: 12),
+          _khatmahCard(context),
           TileGrid(
             tiles: [
               FeatureTile(

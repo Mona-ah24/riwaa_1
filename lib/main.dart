@@ -37,6 +37,8 @@ Future<void> main() async {
       await JustAudioBackground.init(
         androidNotificationChannelId: 'com.riwaa.app.audio',
         androidNotificationChannelName: 'تشغيل التلاوة',
+        // أيقونة التطبيق الأحادية بدل شعار Flutter في إشعار التشغيل.
+        androidNotificationIcon: 'drawable/ic_riwaa_notification',
         androidNotificationOngoing: true,
       );
     } catch (e) {

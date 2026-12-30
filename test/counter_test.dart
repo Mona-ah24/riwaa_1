@@ -90,7 +90,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('السابق'), findsNothing);
     expect(find.text('التالي'), findsNothing);
-    await tester.fling(find.text('نص ثان'), const Offset(200, 0), 1000);
+    await tester.fling(find.text('نص ثان'), const Offset(-200, 0), 1000);
     await tester.pumpAndSettle();
     expect(ring('٠'), findsOneWidget);
     await tester.pump(DhikrCounterScreen.advanceDelay * 2);
@@ -270,13 +270,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await swipe('نص أول', 200); // لا شيء قبل الأول
+    await swipe('نص أول', -200); // لليسار: لا شيء قبل الأول
     expect(find.text('نص أول'), findsOneWidget);
-    await swipe('نص أول', -200);
+    await swipe('نص أول', 200); // لليمين: التالي
     expect(find.text('نص ثان'), findsOneWidget);
-    await swipe('نص ثان', -200); // لا شيء بعد الأخير
+    await swipe('نص ثان', 200); // لليمين: لا شيء بعد الأخير
     expect(find.text('نص ثان'), findsOneWidget);
-    await swipe('نص ثان', 200);
+    await swipe('نص ثان', -200); // لليسار: السابق
     expect(find.text('نص أول'), findsOneWidget);
     expect(state.count('wake/a'), 0);
   });
@@ -315,51 +315,63 @@ void main() {
     expect(ring('١'), findsOneWidget);
   });
 
-  testWidgets('رسالة الإتمام تظهر كل مرة، ويبقى على الذكر', (tester) async {
+  testWidgets('التهنئة عند إتمام التصنيف فقط، ويبقى على الذكر', (tester) async {
     await openPair(tester, {});
+    // إيقاف الانتقال التلقائي للبقاء على نفس الذكر.
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
 
-    for (var round = 0; round < 2; round++) {
-      await tap(tester, 'احسبي تكرارًا');
-      await tap(tester, 'احسبي تكرارًا');
-      expect(find.text('أحسنت وبارك الله فيك'), findsOneWidget);
-      await tester.pump(DhikrCounterScreen.advanceDelay);
-      expect(ring('٠'), findsOneWidget);
-      expect(find.text('نص أول'), findsOneWidget);
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
-    }
-  });
-
-  testWidgets('السحب: الجديد من اليمين والسابق يخرج يسارًا', (tester) async {
-    await openPair(tester, {});
-    final middle = tester.getCenter(find.text('نص أول')).dx;
-    await tester.fling(find.text('نص أول'), const Offset(-200, 0), 1000);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.getCenter(find.text('نص ثان')).dx, greaterThan(middle));
-    expect(tester.getCenter(find.text('نص أول')).dx, lessThan(middle));
+    // إتمام الذكر الأول وحده: بلا تهنئة، ويبقى عليه.
+    await tap(tester, 'احسبي تكرارًا');
+    await tap(tester, 'احسبي تكرارًا');
+    await tester.pump(DhikrCounterScreen.advanceDelay);
+    expect(find.text('أحسنت وبارك الله فيك'), findsNothing);
+    expect(ring('٠'), findsOneWidget);
+    expect(find.text('نص أول'), findsOneWidget);
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    // إتمام الذكر الثاني بالانتقال اليدوي يكمل التصنيف فتظهر التهنئة.
+    await tester.fling(find.text('نص أول'), const Offset(200, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('نص ثان'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tap(tester, 'احسبي تكرارًا');
+    }
+    await tester.pump();
+    expect(find.text('أحسنت وبارك الله فيك'), findsOneWidget);
   });
 
-  testWidgets('السحب للسابق: يدخل من اليسار ويخرج الحالي يمينًا', (
+  testWidgets('السحب لليمين: التالي يدخل من اليسار والحالي يخرج يمينًا', (
     tester,
   ) async {
     await openPair(tester, {});
     final middle = tester.getCenter(find.text('نص أول')).dx;
-    await tester.fling(find.text('نص أول'), const Offset(-200, 0), 1000);
-    await tester.pumpAndSettle();
-    await tester.fling(find.text('نص ثان'), const Offset(200, 0), 1000);
+    await tester.fling(find.text('نص أول'), const Offset(200, 0), 1000);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.getCenter(find.text('نص أول')).dx, lessThan(middle));
-    expect(tester.getCenter(find.text('نص ثان')).dx, greaterThan(middle));
+    expect(tester.getCenter(find.text('نص ثان')).dx, lessThan(middle));
+    expect(tester.getCenter(find.text('نص أول')).dx, greaterThan(middle));
     await tester.pumpAndSettle();
   });
 
-  testWidgets('الانتقال التلقائي: يدخل من اليمين ويخرج الحالي يسارًا', (
+  testWidgets('السحب لليسار: السابق يدخل من اليمين ويخرج الحالي يسارًا', (
+    tester,
+  ) async {
+    await openPair(tester, {});
+    final middle = tester.getCenter(find.text('نص أول')).dx;
+    await tester.fling(find.text('نص أول'), const Offset(200, 0), 1000);
+    await tester.pumpAndSettle();
+    await tester.fling(find.text('نص ثان'), const Offset(-200, 0), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(find.text('نص أول')).dx, greaterThan(middle));
+    expect(tester.getCenter(find.text('نص ثان')).dx, lessThan(middle));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('الانتقال التلقائي: يدخل من اليسار ويخرج الحالي يمينًا', (
     tester,
   ) async {
     await openPair(tester, {});
@@ -368,14 +380,14 @@ void main() {
     await tap(tester, 'احسبي تكرارًا');
     await tester.pump(DhikrCounterScreen.advanceDelay);
     await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.getCenter(find.text('نص ثان')).dx, greaterThan(middle));
-    expect(tester.getCenter(find.text('نص أول')).dx, lessThan(middle));
+    expect(tester.getCenter(find.text('نص ثان')).dx, lessThan(middle));
+    expect(tester.getCenter(find.text('نص أول')).dx, greaterThan(middle));
     await tester.pumpAndSettle();
   });
 
   testWidgets('إكمال آخر ذكر يرجع للبداية ولو تُخطّي غيره', (tester) async {
     final state = await openPair(tester, {});
-    await tester.fling(find.text('نص أول'), const Offset(-200, 0), 1000);
+    await tester.fling(find.text('نص أول'), const Offset(200, 0), 1000);
     await tester.pumpAndSettle();
     for (var i = 0; i < 3; i++) {
       await tap(tester, 'احسبي تكرارًا');

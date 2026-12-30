@@ -83,6 +83,9 @@ flutter:
     - assets/data/
     - assets/seerah/
     - assets/fonts/AmiriQuran-OFL.txt
+    # خطوط QCF تُنزَّل بسكربت tool/fetch_qcf_fonts.ps1 ولا تُرفع على Git،
+    # وهذا السطر يضمّنها في التطبيق عند وجودها.
+    - assets/fonts/qcf/
   fonts:
     - family: Amiri Quran
       fonts:

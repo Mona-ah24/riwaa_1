@@ -17,6 +17,7 @@ class KhatmahView {
     required this.today,
     required this.expected,
     required this.log,
+    required this.start,
   });
 
   final Khatmah khatmah;
@@ -27,7 +28,8 @@ class KhatmahView {
   final int expected;
   final List<KhatmahProgressEntry> log;
 
-  int get start => schedule.isEmpty ? 0 : schedule.first.from;
+  /// موضع البداية الفعلي للختمة، حتى لو كانت بلا جدول.
+  final int start;
   double get ratio => KhatmahPlan.ratio(current: current, start: start);
   int get remaining => math.max(KhatmahPlan.totalAyahs - current, 0);
   int get lag => KhatmahPlan.lag(expected: expected, current: current);
@@ -36,6 +38,16 @@ class KhatmahView {
       : math.max(schedule.length - elapsed, 0);
   bool get late => lag > 0;
   bool get finished => current >= KhatmahPlan.totalAyahs;
+
+  /// أيام سُجّل فيها تقدم فعلي، لشريط آخر سبعة أيام.
+  Set<String> get progressDays => {
+    for (final entry in log)
+      if (entry.source != 'start')
+        '${entry.updatedAt.year}-${entry.updatedAt.month}-${entry.updatedAt.day}',
+  };
+
+  bool didProgressOn(DateTime day) =>
+      progressDays.contains('${day.year}-${day.month}-${day.day}');
 }
 
 class KhatmahController extends ChangeNotifier {
@@ -74,9 +86,13 @@ class KhatmahController extends ChangeNotifier {
     _views.clear();
     for (final khatmah in _all) {
       final schedule = await repository.schedule(khatmah.id);
+      final startOffset = positions.offsetOf(
+        khatmah.startSurah,
+        khatmah.startAyah,
+      );
       final current = await repository.currentOffset(
         khatmah.id,
-        startOffset: positions.offsetOf(khatmah.startSurah, khatmah.startAyah),
+        startOffset: startOffset,
       );
       final log = await repository.log(khatmah.id);
       final elapsed = KhatmahPlan.elapsedDays(
@@ -96,6 +112,7 @@ class KhatmahController extends ChangeNotifier {
             ? current
             : KhatmahPlan.expectedOffset(schedule, elapsed),
         log: log,
+        start: startOffset,
       );
     }
     notifyListeners();
@@ -106,29 +123,43 @@ class KhatmahController extends ChangeNotifier {
     required KhatmahType type,
     String? name,
     int? days,
+    int? dailyAyahs,
     int startSurah = 1,
     int startAyah = 1,
     bool reminderEnabled = true,
     int reminderMinute = 300,
   }) async {
     final count = _all.where((k) => k.type == type).length + 1;
+    final startOffset = positions.offsetOf(startSurah, startAyah);
+    // «ورد يومي» يحدد المدة بنفسه، بلا حاجة لعدد أيام.
+    final resolvedDays = dailyAyahs != null && dailyAyahs > 0
+        ? KhatmahPlan.daysForDaily(
+            startOffset: startOffset,
+            daily: dailyAyahs,
+          )
+        : days;
     final khatmah = await repository.create(
       name: (name ?? '').trim().isEmpty ? 'ختمة ${type.label} $count' : name!.trim(),
       type: type,
       startSurah: startSurah,
       startAyah: startAyah,
-      startOffset: positions.offsetOf(startSurah, startAyah),
+      startOffset: startOffset,
       createdAt: _clock(),
-      days: days,
+      days: resolvedDays,
       reminderEnabled: reminderEnabled,
       reminderMinute: reminderMinute,
     );
-    if (days != null) {
+    if (dailyAyahs != null && dailyAyahs > 0) {
+      await repository.saveSchedule(
+        khatmah.id,
+        KhatmahPlan.byDaily(startOffset: startOffset, daily: dailyAyahs),
+      );
+    } else if (resolvedDays != null) {
       await repository.saveSchedule(
         khatmah.id,
         KhatmahPlan.distribute(
-          startOffset: positions.offsetOf(startSurah, startAyah),
-          days: days,
+          startOffset: startOffset,
+          days: resolvedDays,
         ),
       );
     }
@@ -282,6 +313,32 @@ class KhatmahController extends ChangeNotifier {
       reminderEnabled: old.reminderEnabled,
       reminderMinute: old.reminderMinute,
     );
+  }
+
+  /// إنهاء الختمة يدويًا الآن.
+  Future<void> finish(int khatmahId) async {
+    await repository.setStatus(
+      khatmahId,
+      KhatmahStatus.completed,
+      completedAt: _clock(),
+    );
+    await load();
+  }
+
+  /// إعادة ضبط التقدم مع بقاء الختمة وجدولها.
+  Future<void> reset(int khatmahId) async {
+    final view = _views[khatmahId];
+    if (view == null) return;
+    final khatmah = view.khatmah;
+    final offset = positions.offsetOf(khatmah.startSurah, khatmah.startAyah);
+    await repository.resetProgress(
+      khatmahId,
+      surah: khatmah.startSurah,
+      ayah: khatmah.startAyah,
+      offset: offset,
+    );
+    await repository.setStatus(khatmahId, KhatmahStatus.active);
+    await load();
   }
 
   Future<void> delete(int khatmahId) async {

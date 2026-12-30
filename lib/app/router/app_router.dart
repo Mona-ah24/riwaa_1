@@ -59,7 +59,11 @@ GoRouter createRouter({
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => AppShell(shell: shell),
         branches: [
-          branch('/', (_, _) => HomePage(prayers: prayers, reading: reading)),
+          branch(
+            '/',
+            (_, _) =>
+                HomePage(prayers: prayers, reading: reading, khatmah: khatmah),
+          ),
           branch(
             '/quran',
             (_, _) => SafeArea(
@@ -91,10 +95,9 @@ GoRouter createRouter({
                     ? const _MissingPage(name: 'الختمات')
                     : KhatmahSetupScreen(
                         controller: khatmah,
-                        onCreated: (id) {
-                          context.pop();
-                          context.push('/quran/khatmah/detail?id=$id');
-                        },
+                        onCreated: (id) => context.pushReplacement(
+                          '/quran/khatmah/detail?id=$id',
+                        ),
                       ),
               ),
               GoRoute(
@@ -190,7 +193,10 @@ GoRouter createRouter({
         path: '/statistics',
         builder: (_, _) => Scaffold(
           appBar: AppBar(),
-          body: SafeArea(top: false, child: StatisticsScreen(log: activity)),
+          body: SafeArea(
+            top: false,
+            child: StatisticsScreen(log: activity, khatmah: khatmah),
+          ),
         ),
       ),
       GoRoute(

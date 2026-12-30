@@ -101,6 +101,26 @@ void main() {
     expect(await downloads.localFile(4, 5), isNull);
   });
 
+  test('الملفات المحفوظة تُقرأ بعد إعادة التشغيل', () async {
+    // ملف موجود على القرص من تشغيل سابق.
+    final file = File('${root.path}/3/5.mp3');
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(List.filled(32, 4));
+
+    final downloads = manager(
+      MockClient.streaming(
+        (request, body) async =>
+            http.StreamedResponse(const Stream.empty(), 500),
+      ),
+    );
+    expect(downloads.stored, isEmpty);
+    await downloads.refresh();
+
+    expect(downloads.stored, hasLength(1));
+    expect(downloads.countFor(3), 1);
+    expect(await downloads.localFile(3, 5), isNotNull);
+  });
+
   test('حذف كل سور قارئ يزيل مجلده', () async {
     final client = MockClient.streaming(
       (request, body) async =>

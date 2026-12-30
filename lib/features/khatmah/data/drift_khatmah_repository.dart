@@ -205,6 +205,25 @@ class DriftKhatmahRepository implements KhatmahRepository {
   }
 
   @override
+  Future<void> resetProgress(
+    int khatmahId, {
+    required int surah,
+    required int ayah,
+    required int offset,
+  }) async {
+    await (_db.delete(
+      _db.khatmahProgress,
+    )..where((t) => t.khatmahId.equals(khatmahId))).go();
+    await record(
+      khatmahId,
+      offset: offset,
+      surah: surah,
+      ayah: ayah,
+      source: 'start',
+    );
+  }
+
+  @override
   Future<void> delete(int khatmahId) async {
     await _db.transaction(() async {
       await (_db.delete(

@@ -48,6 +48,9 @@ class _AudioScreenState extends State<AudioScreen> {
   void initState() {
     super.initState();
     controller.refreshReciters();
+    // تُقرأ ملفات التنزيل من مساحة التطبيق عند كل فتح، وإلا ظهر التبويب
+    // فارغًا بعد إعادة تشغيل التطبيق.
+    controller.downloads.refresh();
   }
 
   @override
@@ -429,24 +432,10 @@ class _NowPlayingCard extends StatelessWidget {
                 icon: const Icon(Icons.arrow_forward, color: Colors.white),
               ),
               const SizedBox(width: 12),
-              SizedBox(
-                width: 58,
-                height: 58,
-                child: IconButton.filled(
-                  tooltip: controller.playing ? 'إيقاف مؤقت' : 'تشغيل',
-                  onPressed: controller.loading ? null : controller.toggle,
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFF6EFE0),
-                    foregroundColor: RiwaaColors.ink,
-                  ),
-                  icon: controller.loading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(controller.playing ? Icons.pause : Icons.play_arrow),
-                ),
+              PlayerControlButton(
+                loading: controller.loading,
+                playing: controller.playing,
+                onPressed: controller.toggle,
               ),
               const SizedBox(width: 12),
               IconButton(
@@ -480,6 +469,41 @@ class _NowPlayingCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// زر التشغيل المركزي: دوران أثناء التحميل فقط، وإلا تشغيل أو إيقاف.
+class PlayerControlButton extends StatelessWidget {
+  const PlayerControlButton({
+    super.key,
+    required this.loading,
+    required this.playing,
+    required this.onPressed,
+  });
+
+  final bool loading;
+  final bool playing;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 58,
+    height: 58,
+    child: IconButton.filled(
+      tooltip: loading ? 'جارٍ التحميل' : (playing ? 'إيقاف مؤقت' : 'تشغيل'),
+      onPressed: loading ? null : onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: const Color(0xFFF6EFE0),
+        foregroundColor: RiwaaColors.ink,
+      ),
+      icon: loading
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(playing ? Icons.pause : Icons.play_arrow),
+    ),
+  );
 }
 
 class _WaveBars extends StatelessWidget {

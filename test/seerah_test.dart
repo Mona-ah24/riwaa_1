@@ -28,6 +28,26 @@ void main() {
     expect(content.referenceCategories, isNotEmpty);
   });
 
+  test('كل المراحل الست فيها أحداث مكتوبة كاملة بلا نصوص مؤقتة', () {
+    final content = SeerahContent.parse(asset());
+    expect(content.categories.length, 6);
+    for (final category in content.categories) {
+      expect(category.events, isNotEmpty, reason: category.id);
+      for (final event in category.events) {
+        expect(event.draft, isFalse, reason: event.id);
+        // النص الكامل لا يكون سطرًا مختصرًا: نقيس الطول لضمان نص وافٍ.
+        expect(event.body.length, greaterThan(600), reason: event.id);
+        expect(event.lessons.length, greaterThanOrEqualTo(2), reason: event.id);
+        expect(event.sources.length, greaterThanOrEqualTo(2), reason: event.id);
+        expect(event.dateLabel, isNotNull, reason: event.id);
+      }
+    }
+    final events = [
+      for (final category in content.categories) ...category.events,
+    ];
+    expect(events.length, greaterThanOrEqualTo(23));
+  });
+
   test('حدث بلا مرجع يوقف التحميل', () {
     final data = jsonDecode(asset()) as Map<String, dynamic>;
     final categories = data['categories'] as List<dynamic>;
@@ -66,10 +86,10 @@ void main() {
     final events = [
       for (final category in categories) ...category.events,
     ];
-    expect(events.length, 3);
+    expect(events.length, 26);
     final badr = events.firstWhere((e) => e.title.contains('بدر'));
     expect(badr.sources.length, greaterThan(1));
-    expect(badr.draft, isTrue);
+    expect(badr.draft, isFalse);
     expect(badr.lessons, isNotEmpty);
 
     final byTitle = await repository.search('بدر');

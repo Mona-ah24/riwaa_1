@@ -29,6 +29,29 @@ abstract final class KhatmahPlan {
     return rows;
   }
 
+  /// توزيع بمقدار يومي ثابت (ورد يومي بالآيات) حتى نهاية المصحف.
+  static List<KhatmahDay> byDaily({
+    required int startOffset,
+    required int daily,
+  }) {
+    final from = startOffset.clamp(0, totalAyahs);
+    if (daily <= 0 || from >= totalAyahs) return const [];
+    final rows = <KhatmahDay>[];
+    var cursor = from;
+    var day = 0;
+    while (cursor < totalAyahs) {
+      final to = math.min(cursor + daily, totalAyahs);
+      rows.add(KhatmahDay(day: day, from: cursor, to: to));
+      cursor = to;
+      day++;
+    }
+    return rows;
+  }
+
+  /// عدد أيام ورد يومي معيّن.
+  static int daysForDaily({required int startOffset, required int daily}) =>
+      byDaily(startOffset: startOffset, daily: daily).length;
+
   /// الأيام المنقضية منذ الإنشاء، بلا أيام التوقف.
   static int elapsedDays({
     required DateTime createdAt,
