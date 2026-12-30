@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../theme/riwaa_theme.dart';
 
-String arabicNumber(int value) => value.toString().replaceAllMapped(
+String arabicNumber(int value) => arabicDigits('$value');
+
+/// يحوّل الأرقام في أي نص إلى أرقام عربية.
+String arabicDigits(String value) => value.replaceAllMapped(
   RegExp(r'[0-9]'),
   (match) => '٠١٢٣٤٥٦٧٨٩'[int.parse(match[0]!)],
 );

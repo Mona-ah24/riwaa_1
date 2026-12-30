@@ -4,10 +4,21 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/database/app_database.dart';
 import '../core/notifications/azkar_notifier.dart';
 import '../core/notifications/local_notifications.dart';
 import '../core/notifications/prayer_reminders.dart';
+import '../features/audio/data/audio_settings.dart';
+import '../features/audio/data/download_store.dart';
+import '../features/audio/data/quran_audio_api.dart';
+import '../features/audio/domain/audio_repository.dart';
+import '../features/audio/presentation/audio_controller.dart';
+import '../features/khatmah/data/drift_khatmah_repository.dart';
+import '../features/khatmah/domain/khatmah_repository.dart';
+import '../features/khatmah/presentation/khatmah_controller.dart';
+import '../features/khatmah/presentation/khatmah_reminder.dart';
 import '../features/reminders/presentation/azkar_reminder_controller.dart';
+import '../features/seerah/domain/seerah_repository.dart';
 import '../features/azkar/data/empty_azkar_repository.dart';
 import '../features/azkar/domain/azkar_repository.dart';
 import '../features/azkar/presentation/azkar_state.dart';
@@ -42,6 +53,11 @@ class RiwaaApp extends StatefulWidget {
     this.reminders,
     this.azkarNotifier,
     this.activatePrayerRefresh = false,
+    this.database,
+    this.seerah,
+    this.audioRepository,
+    this.downloads,
+    this.khatmahReminder,
   });
 
   final SettingsRepository repository;
@@ -56,6 +72,13 @@ class RiwaaApp extends StatefulWidget {
   final PrayerReminders? reminders;
   final AzkarNotifier? azkarNotifier;
   final bool activatePrayerRefresh;
+
+  /// قاعدة البيانات المشتركة لوحدتي الختمات والسيرة.
+  final AppDatabase? database;
+  final SeerahRepository? seerah;
+  final AudioRepository? audioRepository;
+  final DownloadManager? downloads;
+  final KhatmahReminder? khatmahReminder;
 
   @override
   State<RiwaaApp> createState() => _RiwaaAppState();
@@ -75,6 +98,24 @@ class _RiwaaAppState extends State<RiwaaApp> with WidgetsBindingObserver {
     initialReminders: widget.initial.prayerReminders,
     saveReminders: widget.repository.saveReminders,
   );
+  late final _audioSettings = AudioSettings(widget.preferences);
+  late final _downloads = widget.downloads ?? DownloadManager();
+  late final _audio = AudioController(
+    settings: _audioSettings,
+    repository: widget.audioRepository ?? QuranAudioApi(),
+    downloads: _downloads,
+  );
+  late final _positions = QuranPositions([
+    for (var i = 1; i <= 114; i++)
+      widget.quran?.page('s$i')?.ayahs.first.offset ?? 0,
+  ]);
+  late final _khatmah = widget.database == null
+      ? null
+      : KhatmahController(
+          repository: DriftKhatmahRepository(widget.database!),
+          positions: _positions,
+          reminders: widget.khatmahReminder ?? const SilentKhatmahReminder(),
+        );
   late final _azkarReminders = AzkarReminderController(
     widget.azkarNotifier ?? LocalAzkarNotifier(),
     widget.preferences,
@@ -91,24 +132,41 @@ class _RiwaaAppState extends State<RiwaaApp> with WidgetsBindingObserver {
     qiblaLocation: widget.prayerLocation,
     activity: widget.activity,
     preferences: widget.preferences,
+    audio: _audio,
+    khatmah: _khatmah,
+    seerah: widget.seerah,
   );
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.activity case final log?) {
-      _azkar.onCompleted = (key) => log.once('dhikr', key);
-      _tasbeeh.onIncrement = (phrase) => log.add('tasbeeh', '$phrase');
-      _reading.onRead = (ayahs, surahs) {
+    String surahName(int surah) =>
+        widget.quran?.surahName(surah) ?? 'السورة $surah';
+    _audio.surahName = surahName;
+    _khatmah?.surahName = surahName;
+    // نهاية سورة في المشغل تُسجَّل لختمات الاستماع.
+    _audio.onSurahFinished = (surah) => _khatmah?.recordListening(surah);
+    final log = widget.activity;
+    _reading.onRead = (ayahs, surahs) {
+      if (log != null) {
         for (final a in ayahs) {
           log.once('ayah', '$a');
         }
         for (final s in surahs) {
           log.once('surah', '$s');
         }
-      };
+      }
+      // التقدم التلقائي لختمات القراءة: أبعد آية بلغتها الصفحة.
+      if (ayahs.isNotEmpty) {
+        _khatmah?.recordReading(ayahs.reduce((a, b) => a > b ? a : b) + 1);
+      }
+    };
+    if (widget.activity != null) {
+      _azkar.onCompleted = (key) => log!.once('dhikr', key);
+      _tasbeeh.onIncrement = (phrase) => log!.add('tasbeeh', '$phrase');
     }
+    _khatmah?.load();
     if (widget.activatePrayerRefresh) {
       _prayers.start();
       LocalNotifications.tapped.addListener(_openFromNotification);
@@ -146,6 +204,9 @@ class _RiwaaAppState extends State<RiwaaApp> with WidgetsBindingObserver {
     _azkarReminders.dispose();
     _reading.dispose();
     _readingPreferences.dispose();
+    _audio.dispose();
+    _downloads.dispose();
+    _khatmah?.dispose();
     _azkar.dispose();
     _tasbeeh.dispose();
     _prayers.dispose();

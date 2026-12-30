@@ -148,8 +148,8 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
   Timer? _advance;
   double _dragged = 0;
 
-  /// جهة دخول البطاقة: 1 من اليمين، -1 من اليسار، 0 بلا حركة.
-  int _direction = 0;
+  /// 1 للتالي (يدخل من اليمين)، -1 للسابق (يدخل من اليسار).
+  int _direction = 1;
 
   @override
   void initState() {
@@ -178,7 +178,6 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
 
   /// عند الفتح فقط: التصنيف المكتمل يبدأ من جديد، وغيره يعود لموضعه.
   void _open() {
-    _direction = 0;
     final items = _items();
     final counted = items.where((x) => x.target != null).toList();
     final allDone =
@@ -228,6 +227,10 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
       widget.categoryId,
       key.substring(widget.categoryId.length + 1),
     );
+    // إكمال آخر ذكر ينهي الجولة: الدخول التالي من البداية.
+    if (active == length - 1) {
+      widget.state.remember(widget.categoryId, _items().first.id);
+    }
     _announceDone();
     _advance?.cancel();
     final moveNext = auto && active + 1 < length;
@@ -348,11 +351,10 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                   _dragged += details.primaryDelta ?? 0,
               onHorizontalDragEnd: (details) =>
                   _swipeEnd(details, active, items.length),
-              // الجديد والسابق ينزلقان معًا باتجاه الانتقال.
+              // إحداثيات مطلقة (لا Directional) حتى لا تنقلب مع اتجاه النص.
               child: AnimatedSwitcher(
-                duration: _direction == 0
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220),
+                key: ValueKey(widget.categoryId),
+                duration: const Duration(milliseconds: 220),
                 layoutBuilder: (current, previous) => Stack(
                   alignment: Alignment.topCenter,
                   fit: StackFit.passthrough,

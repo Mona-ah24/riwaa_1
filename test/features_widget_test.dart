@@ -59,7 +59,17 @@ Future<void> start(
 }
 
 Future<void> open(WidgetTester tester, String text) async {
-  final target = find.text(text).last;
+  // الصفحة الرئيسية صارت أطول مع بطاقات الصوتيات والختمة والسيرة،
+  // فنمرّر حتى يظهر العنصر المطلوب قبل الضغط.
+  final finder = find.text(text);
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  final target = finder.last;
   await tester.ensureVisible(target);
   await tester.tap(target);
   await tester.pumpAndSettle();
@@ -122,9 +132,6 @@ void main() {
       await tester.pump(DhikrCounterScreen.advanceDelay);
       await tester.pumpAndSettle();
       expect(find.text('٢ من ٢٥'), findsOneWidget);
-      // انتظار اختفاء رسالة الإتمام.
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await open(tester, 'الأدعية');

@@ -343,4 +343,55 @@ void main() {
     expect(tester.getCenter(find.text('نص أول')).dx, lessThan(middle));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('السحب للسابق: يدخل من اليسار ويخرج الحالي يمينًا', (
+    tester,
+  ) async {
+    await openPair(tester, {});
+    final middle = tester.getCenter(find.text('نص أول')).dx;
+    await tester.fling(find.text('نص أول'), const Offset(-200, 0), 1000);
+    await tester.pumpAndSettle();
+    await tester.fling(find.text('نص ثان'), const Offset(200, 0), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(find.text('نص أول')).dx, lessThan(middle));
+    expect(tester.getCenter(find.text('نص ثان')).dx, greaterThan(middle));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('الانتقال التلقائي: يدخل من اليمين ويخرج الحالي يسارًا', (
+    tester,
+  ) async {
+    await openPair(tester, {});
+    final middle = tester.getCenter(find.text('نص أول')).dx;
+    await tap(tester, 'احسبي تكرارًا');
+    await tap(tester, 'احسبي تكرارًا');
+    await tester.pump(DhikrCounterScreen.advanceDelay);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(find.text('نص ثان')).dx, greaterThan(middle));
+    expect(tester.getCenter(find.text('نص أول')).dx, lessThan(middle));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('إكمال آخر ذكر يرجع للبداية ولو تُخطّي غيره', (tester) async {
+    final state = await openPair(tester, {});
+    await tester.fling(find.text('نص أول'), const Offset(-200, 0), 1000);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 3; i++) {
+      await tap(tester, 'احسبي تكرارًا');
+    }
+    await tester.pump(DhikrCounterScreen.advanceDelay);
+
+    await show(
+      tester,
+      DhikrCounterScreen(
+        key: UniqueKey(),
+        repository: pair,
+        state: state,
+        categoryId: 'morning',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('نص أول'), findsOneWidget);
+  });
 }

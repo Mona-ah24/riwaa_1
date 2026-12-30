@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../features/audio/presentation/audio_controller.dart';
+import '../../features/audio/presentation/audio_screens.dart';
 import '../../features/azkar/domain/azkar_repository.dart';
 import '../../features/azkar/presentation/azkar_screens.dart';
 import '../../features/azkar/presentation/azkar_state.dart';
 import '../../features/azkar/presentation/personal_azkar_screen.dart';
+import '../../features/khatmah/presentation/khatmah_controller.dart';
+import '../../features/khatmah/presentation/khatmah_screens.dart';
 import '../../features/prayer_times/domain/prayer_times_repository.dart';
 import '../../features/prayer_times/presentation/prayer_controller.dart';
 import '../../features/prayer_times/presentation/prayer_times_screen.dart';
@@ -15,6 +19,8 @@ import '../../features/quran/presentation/quran_screens.dart';
 import '../../features/quran/presentation/reading_preferences.dart';
 import '../../features/quran/presentation/reading_state.dart';
 import '../../features/reminders/presentation/azkar_reminder_controller.dart';
+import '../../features/seerah/domain/seerah_repository.dart';
+import '../../features/seerah/presentation/seerah_screens.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
 import '../../features/statistics/data/activity_log.dart';
 import '../../features/statistics/presentation/statistics_screen.dart';
@@ -34,6 +40,9 @@ GoRouter createRouter({
   required DevicePrayerLocation qiblaLocation,
   SharedPreferences? preferences,
   ActivityLog? activity,
+  required AudioController audio,
+  KhatmahController? khatmah,
+  SeerahRepository? seerah,
 }) {
   final root = GlobalKey<NavigatorState>();
   StatefulShellBranch branch(
@@ -58,6 +67,53 @@ GoRouter createRouter({
               child: QuranIndexScreen(repository: quran, reading: reading),
             ),
             routes: [
+              GoRoute(
+                path: 'audio',
+                builder: (_, _) =>
+                    AudioScreen(controller: audio, quran: quran),
+              ),
+              GoRoute(
+                path: 'khatmah',
+                builder: (context, _) => khatmah == null
+                    ? const _MissingPage(name: 'الختمات')
+                    : KhatmahListScreen(
+                        controller: khatmah,
+                        onOpenReader: (surah, ayah) =>
+                            context.push(readerUri('s$surah')),
+                        onCreate: () => context.push('/quran/khatmah/new'),
+                        onOpenDetail: (id) =>
+                            context.push('/quran/khatmah/detail?id=$id'),
+                      ),
+              ),
+              GoRoute(
+                path: 'khatmah/new',
+                builder: (context, _) => khatmah == null
+                    ? const _MissingPage(name: 'الختمات')
+                    : KhatmahSetupScreen(
+                        controller: khatmah,
+                        onCreated: (id) {
+                          context.pop();
+                          context.push('/quran/khatmah/detail?id=$id');
+                        },
+                      ),
+              ),
+              GoRoute(
+                path: 'khatmah/detail',
+                builder: (context, state) {
+                  final id = int.tryParse(
+                    state.uri.queryParameters['id'] ?? '',
+                  );
+                  if (khatmah == null || id == null) {
+                    return const _MissingPage(name: 'الختمة');
+                  }
+                  return KhatmahDetailScreen(
+                    controller: khatmah,
+                    khatmahId: id,
+                    onOpenReader: (surah, ayah) =>
+                        context.push(readerUri('s$surah')),
+                  );
+                },
+              ),
               GoRoute(
                 path: 'reader',
                 parentNavigatorKey: root,
@@ -152,6 +208,12 @@ GoRouter createRouter({
         ),
       ),
       GoRoute(
+        path: '/seerah',
+        builder: (_, _) => seerah == null
+            ? const _MissingPage(name: 'السيرة النبوية')
+            : SeerahHomeScreen(repository: seerah),
+      ),
+      GoRoute(
         path: '/settings',
         builder: (_, _) => SettingsPage(
           prayers: prayers,
@@ -160,5 +222,16 @@ GoRouter createRouter({
         ),
       ),
     ],
+  );
+}
+
+
+class _MissingPage extends StatelessWidget {
+  const _MissingPage({required this.name});
+  final String name;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(name)),
+    body: const Center(child: Text('هذه الشاشة غير متاحة في هذه النسخة.')),
   );
 }

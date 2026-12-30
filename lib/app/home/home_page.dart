@@ -63,6 +63,30 @@ class HomePage extends StatelessWidget {
             },
           ),
           const SizedBox(height: 12),
+          TileGrid(
+            tiles: [
+              FeatureTile(
+                icon: Icons.headphones_outlined,
+                title: 'الصوتيات',
+                subtitle: 'تلاوة القرآن',
+                bronze: true,
+                onTap: () => context.push('/quran/audio'),
+              ),
+              FeatureTile(
+                icon: Icons.auto_stories_outlined,
+                title: 'ختمتي',
+                subtitle: 'ختمات القراءة والاستماع',
+                onTap: () => context.push('/quran/khatmah'),
+              ),
+              FeatureTile(
+                icon: Icons.menu_book_outlined,
+                title: 'السيرة النبوية',
+                subtitle: 'المراحل والأحداث',
+                onTap: () => context.push('/seerah'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           const LinkCard(
             icon: Icons.menu_book_outlined,
             title: 'المصحف',

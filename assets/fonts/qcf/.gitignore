@@ -1,0 +1,3 @@
+# Page fonts are downloaded by tool/fetch_qcf_fonts.ps1, never committed.
+*.ttf
+*.part

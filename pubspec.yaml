@@ -49,7 +49,10 @@ dependencies:
   timezone: ^0.10.1
   flutter_local_notifications: ^19.5.0
   url_launcher: ^6.3.2
-
+  just_audio: ^0.10.6
+  just_audio_background: ^0.0.1-beta.17
+  path_provider: ^2.1.6
+  sqlite3: ^3.5.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -78,6 +81,7 @@ flutter:
     - assets/quran/
     - assets/azkar/
     - assets/data/
+    - assets/seerah/
     - assets/fonts/AmiriQuran-OFL.txt
   fonts:
     - family: Amiri Quran
