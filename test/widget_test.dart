@@ -21,7 +21,7 @@ void main() {
       RiwaaApp(repository: _FakeRepository(), initial: const AppSettings()),
     );
     await tester.pumpAndSettle();
-    final home = tester.element(find.text('الصلاة القادمة'));
+    final home = tester.element(find.text('المواقيت').first);
     expect(Directionality.of(home), TextDirection.rtl);
 
     await tester.tap(find.byTooltip('الإعدادات'));

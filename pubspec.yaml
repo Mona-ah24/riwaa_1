@@ -52,6 +52,7 @@ dependencies:
   just_audio: ^0.10.6
   just_audio_background: ^0.0.1-beta.17
   path_provider: ^2.1.6
+  hijri: ^3.0.1
   sqlite3: ^3.5.2
 dev_dependencies:
   flutter_test:
@@ -80,6 +81,7 @@ flutter:
     - assets/branding/
     - assets/quran/
     - assets/azkar/
+    - assets/audio/
     - assets/data/
     - assets/seerah/
     - assets/fonts/AmiriQuran-OFL.txt
@@ -87,6 +89,17 @@ flutter:
     # وهذا السطر يضمّنها في التطبيق عند وجودها.
     - assets/fonts/qcf/
   fonts:
+    # خط الواجهة المعتمد في التصاميم.
+    - family: IBM Plex Sans Arabic
+      fonts:
+        - asset: assets/fonts/IBMPlexSansArabic-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/IBMPlexSansArabic-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexSansArabic-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSansArabic-Bold.ttf
+          weight: 700
     - family: Amiri Quran
       fonts:
         - asset: assets/fonts/AmiriQuran-Regular.ttf

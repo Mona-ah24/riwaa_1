@@ -64,12 +64,17 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
       final last = widget.reading.last;
       final header = [
         Text(
-          'فهرس المصحف',
+          'فهرس السور',
           style: context.ui.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w800,
           ),
         ),
-        const Muted('تصفّح السور والأجزاء والأحزاب والصفحات'),
+        Muted(
+          repo == null
+              ? 'تصفّح السور والأجزاء والأحزاب والصفحات'
+              : '${arabicNumber(repo.index(QuranIndexKind.surah).length)} سورة'
+                    ' · ${arabicNumber(repo.index(QuranIndexKind.juz).length)} جزءًا',
+        ),
         const SizedBox(height: 12),
         SearchBox(
           label: tab == 4 && !saved
@@ -134,13 +139,69 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
             itemBuilder: (context, i) {
               if (i < header.length) return header[i];
               final entry = results[i - header.length];
+              final isLast = entry.pageId == last;
+              final pageNumber = entry.pageId.startsWith('p')
+                  ? entry.pageId.substring(1)
+                  : null;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 7),
-                child: RowPanel(
-                  icon: Icons.menu_book_outlined,
-                  title: entry.label,
-                  subtitle: entry.detail,
+                child: Panel(
+                  color: isLast ? context.tint : null,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   onTap: () => context.push(readerUri(entry.pageId)),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isLast
+                              ? RiwaaColors.green
+                              : Colors.transparent,
+                          border: Border.all(
+                            color: isLast ? RiwaaColors.green : context.line,
+                          ),
+                        ),
+                        child: Text(
+                          arabicNumber(i - header.length + 1),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isLast
+                                ? Colors.white
+                                : RiwaaColors.gold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              entry.label,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (entry.detail != null) Muted(entry.detail!),
+                          ],
+                        ),
+                      ),
+                      if (pageNumber != null)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 6),
+                          child: Muted(
+                            '${arabicNumber(int.parse(pageNumber))} صفحة',
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               );
             },

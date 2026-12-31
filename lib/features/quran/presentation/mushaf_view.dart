@@ -80,9 +80,7 @@ class _MushafViewState extends State<MushafView> {
       onAyah: _ayah,
     );
     final layout = widget.repository.printed;
-    if (!widget.settings.madani ||
-        layout == null ||
-        !layout.fontsAvailable) {
+    if (!widget.settings.madani || layout == null || !layout.fontsAvailable) {
       return amiri;
     }
     return QcfPage(
@@ -226,21 +224,37 @@ class _MushafViewState extends State<MushafView> {
             icon: const Icon(Icons.view_list_outlined),
             onPressed: () => widget.onList(_page, _page != _first),
           ),
-          TextButton(
-            onPressed: _jump,
-            child: Text(
-              arabicNumber(_page),
-              semanticsLabel: 'صفحة ${arabicNumber(_page)}، انتقال',
+          Expanded(
+            child: TextButton(
+              onPressed: _jump,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'صفحة ${arabicNumber(_page)}',
+                    semanticsLabel: 'صفحة ${arabicNumber(_page)}، انتقال',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Muted(
+                    'الجزء ${arabicNumber(_juzOf(widget.repository.page('p$_page')!.ayahs.first.offset))} من ${arabicNumber(30)}',
+                    align: TextAlign.center,
+                  ),
+                ],
+              ),
             ),
           ),
           ListenableBuilder(
             listenable: widget.reading,
             builder: (context, _) {
               final marked = widget.reading.bookmarks.contains('p$_page');
-              return IconButton(
-                tooltip: marked ? 'إزالة علامة القراءة' : 'حفظ علامة قراءة',
-                icon: Icon(marked ? Icons.bookmark : Icons.bookmark_border),
+              return TextButton.icon(
                 onPressed: () => widget.reading.toggle('p$_page'),
+                icon: Icon(
+                  marked ? Icons.bookmark : Icons.bookmark_border,
+                  size: 17,
+                  color: marked ? RiwaaColors.gold : null,
+                ),
+                label: Text(marked ? 'معلّمة' : 'علامة'),
               );
             },
           ),

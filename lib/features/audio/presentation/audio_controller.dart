@@ -144,19 +144,45 @@ class AudioController extends ChangeNotifier {
         title: 'سورة ${surahName?.call(surah) ?? surah}',
         artist: reciter.name,
       );
-      final source = local != null
-          ? AudioSource.uri(Uri.file(local.path), tag: tag)
-          : AudioSource.uri(
-              (await repository.surahAudio(reciter.id, surah)).url,
-              tag: tag,
-            );
+      // المصادر بالترتيب: الملف المحمّل، ثم رابط المصدر، ثم مرآة بديلة.
+      // الروابط قد تتغير أو يتعثّر الاتصال، فننتقل للتالي بدل الفشل مباشرة.
+      final urls = <Uri>[
+        if (local != null) Uri.file(local.path),
+        (await repository.surahAudio(reciter.id, surah)).url,
+        if (_mirrorSurahs.contains(reciter.id))
+          Uri.parse(
+            'https://server8.mp3quran.net/afs/'
+            '${surah.toString().padLeft(3, '0')}.mp3',
+          ),
+      ];
       var start = restart ? Duration.zero : _position;
       if (fromAyah != null) {
         final starts = await ayahStarts(surah);
         final ms = starts?[fromAyah];
         if (ms != null) start = Duration(milliseconds: ms);
       }
-      await player.setAudioSource(source, initialPosition: start);
+      Object? lastError;
+      var ready = false;
+      for (final url in urls) {
+        try {
+          await player
+              .setAudioSource(
+                AudioSource.uri(url, tag: tag),
+                initialPosition: start,
+              )
+              .timeout(const Duration(seconds: 30));
+          ready = true;
+          break;
+        } catch (error) {
+          lastError = error;
+          await player.stop();
+        }
+      }
+      if (!ready) {
+        throw lastError is Exception
+            ? lastError
+            : const AudioException('تعذّر التشغيل');
+      }
       _loaded = true;
       _restored = false;
       _duration = player.duration ?? _duration;
@@ -185,6 +211,9 @@ class AudioController extends ChangeNotifier {
     // لا إعادة محاولة تلقائية: التشغيل يدوي بقرار المستخدم.
     notifyListeners();
   }
+
+  /// مرشحو المرآة البديلة (mp3quran) لمن لهم ملفات مطابقة.
+  static const _mirrorSurahs = {7};
 
   AudioPlayer _ensurePlayer() {
     final existing = _player;

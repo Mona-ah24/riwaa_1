@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/riwaa_theme.dart';
+import '../../../core/hijri_date.dart';
 import '../../../core/widgets/riwaa_widgets.dart';
 import '../domain/prayer_times_repository.dart';
 
@@ -183,23 +184,60 @@ class PrayerTimesScreen extends StatelessWidget {
     listenable: controller,
     builder: (context, _) {
       final data = controller.snapshot;
+      final today = DateTime.now();
+      final dateLine = data == null
+          ? hijriLabel(today)
+          : '${_arabicDate(data.hijriDate)} · ${_arabicDate(data.gregorianDate)}';
       return RiwaaPage(
         title: 'مواقيت الصلاة',
+        caption: dateLine,
         children: [
-          RowPanel(
-            icon: Icons.location_on_outlined,
-            title: data?.location ?? 'لم يُحدّد الموقع',
-            subtitle: data == null
-                ? 'اضبطي الموقع من الإعدادات'
-                : '${data.zone}${data.cached ? ' · مواقيت محفوظة' : ''}',
-            trailing: FilledButton(
-              onPressed: controller.busy
-                  ? null
-                  : () => context.push('/settings'),
-              child: const Text('تغيير الموقع', textAlign: TextAlign.center),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              InkWell(
+                onTap: controller.busy ? null : () => context.push('/settings'),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: context.line),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.location_on_outlined, size: 15),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          data?.location ?? 'لم يُحدّد الموقع',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                      const Icon(Icons.expand_more, size: 16),
+                    ],
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: controller.busy
+                    ? null
+                    : () => context.push('/settings'),
+                child: const Text('تغيير الموقع'),
+              ),
+              if (data != null && data.cached)
+                const Muted('مواقيت محفوظة'),
+            ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           RowPanel(
             icon: Icons.explore_outlined,
             title: 'اتجاه القبلة',
@@ -228,36 +266,132 @@ class PrayerTimesScreen extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 8),
-          Panel(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      const Muted('التاريخ الهجري'),
-                      Text(
-                        data == null ? '–' : _arabicDate(data.hijriDate),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      const Muted('التاريخ الميلادي'),
-                      Text(
-                        data == null ? '–' : _arabicDate(data.gregorianDate),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
           NextPrayerCard(snapshot: data, controller: controller),
+          if (data != null) ...[
+            const SizedBox(height: 9),
+            Panel(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              child: Builder(
+                builder: (context) {
+                  int? minutesOf(String? raw) {
+                    if (raw == null) return null;
+                    final parts = raw.split(':');
+                    if (parts.length < 2) return null;
+                    final hour = int.tryParse(parts[0]);
+                    final minute = int.tryParse(parts[1]);
+                    if (hour == null || minute == null) return null;
+                    return hour * 60 + minute;
+                  }
+
+                  String fmt(int total) {
+                    final m = total % 1440;
+                    final hour = m ~/ 60;
+                    final minute = m % 60;
+                    final period = hour < 12 ? 'ص' : 'م';
+                    final h12 = hour % 12 == 0 ? 12 : hour % 12;
+                    return '${arabicNumber(h12)}:'
+                        '${minute.toString().padLeft(2, '0')} $period';
+                  }
+
+                  final maghrib = minutesOf(data.times[Prayer.maghrib]);
+                  var fajr = minutesOf(data.times[Prayer.fajr]);
+                  if (maghrib != null && fajr != null && fajr <= maghrib) {
+                    fajr += 1440;
+                  }
+                  final span = (maghrib != null && fajr != null)
+                      ? fajr - maghrib
+                      : null;
+                  Widget cell(String label, String? value) => Expanded(
+                    child: Column(
+                      children: [
+                        Muted(label, align: TextAlign.center),
+                        Text(
+                          value ?? '–',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                  return Row(
+                    children: [
+                      cell(
+                        'منتصف الليل',
+                        span == null ? null : fmt(maghrib! + span ~/ 2),
+                      ),
+                      Container(width: 1, height: 26, color: context.line),
+                      cell(
+                        'الثلث الأخير',
+                        span == null ? null : fmt(maghrib! + span * 2 ~/ 3),
+                      ),
+                      Container(width: 1, height: 26, color: context.line),
+                      cell('الشروق', data.sunrise == null
+                          ? null
+                          : formatTime12(data.sunrise!)),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              Expanded(
+                child: Panel(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  onTap: () => context.push('/settings'),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.notifications_active_outlined,
+                        size: 17,
+                        color: RiwaaColors.gold,
+                      ),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'تنبيه الأذان',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Panel(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  onTap: () => context.push('/adhkar'),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome_outlined,
+                        size: 17,
+                        color: RiwaaColors.gold,
+                      ),
+                      const SizedBox(width: 6),
+                      const Expanded(
+                        child: Text(
+                          'أذكار بعد الصلاة',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SectionTitle('مواقيت اليوم'),
           Panel(
             padding: EdgeInsets.zero,
@@ -277,25 +411,47 @@ class PrayerTimesScreen extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        IconChip(_icons[Prayer.values[i]]!),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Text(
-                            prayerLabels[Prayer.values[i]]!,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
+                        Icon(
+                          Prayer.values[i] == data?.nextPrayer &&
+                                  data?.isTomorrow == false
+                              ? Icons.notifications_active_outlined
+                              : Icons.notifications_none,
+                          size: 17,
+                          color:
+                              Prayer.values[i] == data?.nextPrayer &&
+                                  data?.isTomorrow == false
+                              ? RiwaaColors.gold
+                              : context.muted,
                         ),
-                        if (Prayer.values[i] == data?.nextPrayer &&
-                            data?.isTomorrow == false)
-                          const Padding(
-                            padding: EdgeInsetsDirectional.only(end: 9),
-                            child: Muted('القادمة'),
-                          ),
+                        const SizedBox(width: 8),
                         Text(
                           data == null
                               ? '–'
                               : formatTime12(data.times[Prayer.values[i]]!),
+                          style: TextStyle(
+                            color: Prayer.values[i] == data?.nextPrayer &&
+                                    data?.isTomorrow == false
+                                ? context.ink
+                                : context.muted,
+                          ),
                         ),
+                        const Spacer(),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              prayerLabels[Prayer.values[i]]!,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (Prayer.values[i] == data?.nextPrayer &&
+                                data?.isTomorrow == false)
+                              const Muted('القادمة', color: RiwaaColors.gold),
+                          ],
+                        ),
+                        const SizedBox(width: 8),
+                        IconChip(_icons[Prayer.values[i]]!),
                       ],
                     ),
                   ),

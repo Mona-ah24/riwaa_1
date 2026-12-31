@@ -8,6 +8,7 @@ import 'package:timezone/data/latest.dart' as tz;
 import 'app/app.dart';
 import 'core/database/app_database.dart';
 import 'features/azkar/data/bundled_azkar_repository.dart';
+import 'features/khatmah/data/quran_pages.dart';
 import 'features/khatmah/presentation/khatmah_reminder.dart';
 import 'features/seerah/data/drift_seerah_repository.dart';
 import 'features/seerah/data/seerah_content.dart';
@@ -50,6 +51,7 @@ Future<void> main() async {
   final initial = repository.load();
   final seerah = DriftSeerahRepository(database);
   final seerahContent = _load(() => SeerahContent.load(rootBundle));
+  final quranPages = _load(() => QuranPages.load(rootBundle));
   final preferences = _load(SharedPreferences.getInstance);
   final quran = _load(() => TanzilRepository.load(rootBundle));
   final azkar = _load(() => BundledAzkarRepository.load(rootBundle));
@@ -64,6 +66,7 @@ Future<void> main() async {
       database: database,
       seerah: seerah,
       khatmahReminder: LocalKhatmahReminder(),
+      quranPages: await quranPages,
       azkar: await azkar ?? const EmptyAzkarRepository(),
       cities: await cities ?? const [],
       activatePrayerRefresh: true,

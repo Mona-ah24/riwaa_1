@@ -63,6 +63,24 @@ class PrayerController extends ChangeNotifier {
   DateTime? get lastUpdated => _calendar?.fetchedAt;
   Duration? get timeLeft => _calendar?.timeLeft(_clock());
 
+  /// طريقة الحساب الفعلية: عند «تلقائي» نختار طريقة البلد، لأن اختيار
+  /// AlAdhan التلقائي يجرّ المنطقة الخليجية إلى عشاء بعد المغرب بتسعين دقيقة،
+  /// وهو يخالف مواقيت مساجد اليمن بفارق واضح.
+  int get resolvedMethod {
+    if (method != 0) return method;
+    final country =
+        city?.countryCode ??
+        (_lat == null || _lng == null
+            ? null
+            : nearestCity(cities, _lat!, _lng!)?.countryCode);
+    return switch (country) {
+      'YE' => 3, // رابطة العالم الإسلامي
+      'SA' => 4, // جامعة أم القرى
+      'EG' => 5, // الهيئة المصرية
+      _ => 0,
+    };
+  }
+
   /// يعيد رسم المواقيت عند حلول صلاة أو يوم جديد، دون طلب من الشبكة.
   void refreshDisplay() => _changed();
   // إحداثيات مقرّبة: لا حاجة للدقة هنا، وتكفي لتمييز جدول كل موقع.
@@ -71,7 +89,7 @@ class PrayerController extends ChangeNotifier {
     city?.id,
     _lat?.toStringAsFixed(1),
     _lng?.toStringAsFixed(1),
-    method,
+    resolvedMethod,
   ]);
   DateTime? _lastAttempt;
   PrayerSnapshot? get snapshot => _calendar != null && _label != null
@@ -288,7 +306,7 @@ class PrayerController extends ChangeNotifier {
       final place = useGps
           ? PrayerPlace.gps(_lat!, _lng!, name: city?.nameAr)
           : PrayerPlace.city(_lat!, _lng!, name: city?.nameAr);
-      final calendar = await _repo.load(place, method, _clock());
+      final calendar = await _repo.load(place, resolvedMethod, _clock());
       if (_disposed) return;
       _label = place.label;
       _calendar = calendar;

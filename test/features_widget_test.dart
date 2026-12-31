@@ -19,6 +19,8 @@ import 'package:riwaa_app/features/settings/domain/entities/app_settings.dart';
 import 'package:riwaa_app/features/settings/domain/repositories/settings_repository.dart';
 import 'package:riwaa_app/core/database/app_database.dart';
 import 'package:riwaa_app/features/khatmah/presentation/khatmah_reminder.dart';
+import 'package:riwaa_app/features/khatmah/presentation/khatmah_screens.dart';
+import 'package:riwaa_app/core/widgets/riwaa_widgets.dart';
 import 'package:riwaa_app/features/tasbeeh/presentation/tasbeeh_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -122,15 +124,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(QuranIndexScreen), findsOneWidget);
       await open(tester, 'الرئيسية');
-      await open(tester, 'متابعة القراءة');
+      await open(tester, 'تابع التلاوة');
       expect(find.byType(QuranReaderScreen), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await open(tester, 'الأذكار');
       expect(find.byType(AzkarScreen), findsOneWidget);
-      await open(tester, 'أذكار الصباح');
+      await open(tester, 'أذكار الصباح والمساء');
       expect(find.byType(DhikrCounterScreen), findsOneWidget);
-      expect(find.textContaining('أَعُوذُ بِاللَّهِ'), findsWidgets);
+      expect(find.textContaining('الذكر ١ من'), findsWidgets);
       await tester.tap(find.byTooltip('إضافة للمفضلة'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('إزالة من المفضلة'), findsOneWidget);
@@ -141,12 +143,17 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await open(tester, 'الأدعية');
-      expect(find.text('أدعية الاستيقاظ'), findsOneWidget);
+      expect(find.text('دعاء لبس الثوب'), findsOneWidget);
       await open(tester, 'السبحة');
       expect(find.byType(TasbeehScreen), findsOneWidget);
-      await open(tester, 'تسبيح');
-      await open(tester, 'تسبيح');
-      expect(find.text('٢'), findsOneWidget);
+      await tester.tap(find.text('٠').first);
+      await tester.pump();
+      await tester.tap(find.text('١').first);
+      await tester.pump();
+      expect(
+        find.descendant(of: find.byType(CountRing), matching: find.text('٢')),
+        findsOneWidget,
+      );
       await open(tester, 'المواقيت');
       expect(find.byType(PrayerTimesScreen), findsOneWidget);
       expect(find.text('المواقيت غير متوفرة'), findsOneWidget);
@@ -264,11 +271,11 @@ void main() {
       220,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ابدأ الختمة'));
     await tester.pumpAndSettle();
 
     // شاشة متابعة الختمة الجديدة.
-    expect(find.text('ورد اليوم'), findsOneWidget);
-    expect(find.text('أكملت الورد'), findsOneWidget);
+    expect(find.byType(KhatmahDetailScreen), findsOneWidget);
   });
 }

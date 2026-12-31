@@ -1,10 +1,35 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/hijri_date.dart';
 import '../../../core/theme/riwaa_theme.dart';
 import '../../../core/widgets/riwaa_widgets.dart';
 import '../domain/khatmah.dart';
 import '../domain/khatmah_plan.dart';
 import 'khatmah_controller.dart';
+
+/// مقدار الآيات معروضًا بالصفحات إن توفرت خريطة المصحف، وإلا بالآيات.
+String amountLabel(
+  KhatmahController controller,
+  int ayahs, {
+  int from = 0,
+  int to = 0,
+}) {
+  if (!controller.usesPages) return '${arabicNumber(ayahs)} آية';
+  final pages = from < to
+      ? controller.pagesBetween(from, to)
+      : ((ayahs / KhatmahPlan.totalAyahs) * 604).round().clamp(1, 604);
+  return '${arabicNumber(pages)} صفحة';
+}
+
+String positionAmount(KhatmahController controller, int offset) =>
+    controller.usesPages
+    ? '${arabicNumber(controller.pageOf(offset))} من ${arabicNumber(604)} صفحة'
+    : '${arabicNumber(offset)} من ${arabicNumber(KhatmahPlan.totalAyahs)} آية';
+
+String remainingAmount(KhatmahController controller, KhatmahView view) =>
+    controller.usesPages
+    ? '${arabicNumber(604 - controller.pageOf(view.current))} صفحة'
+    : '${arabicNumber(view.remaining)} آية';
 
 String percentLabel(double ratio) => '${arabicNumber((ratio * 100).round())}٪';
 
@@ -38,6 +63,7 @@ class KhatmahListScreen extends StatefulWidget {
 
 class _KhatmahListScreenState extends State<KhatmahListScreen> {
   bool editing = false;
+  KhatmahType? typeFilter;
 
   @override
   void initState() {
@@ -174,7 +200,7 @@ class _KhatmahCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Muted(
-            '${khatmah.type.label} · البداية ${dayLabel(khatmah.createdAt)}'
+            '${khatmah.type.label} · البداية ${hijriLabel(khatmah.createdAt)}'
             '${khatmah.days == null ? ' · بلا مدة' : ' · ${arabicNumber(khatmah.days!)} يومًا'}',
           ),
           const SizedBox(height: 8),
@@ -205,8 +231,8 @@ class _KhatmahCard extends StatelessWidget {
           Muted(
             status == KhatmahStatus.completed
                 ? 'اكتملت ${dayLabel(khatmah.completedAt ?? khatmah.createdAt)}'
-                : 'المتبقي ${arabicNumber(view.remaining)} آية'
-                      '${view.today == null ? '' : ' · ورد اليوم ${arabicNumber(view.today!.length)} آية'}',
+                : 'المتبقي ${remainingAmount(controller, view)}'
+                      '${view.today == null ? '' : ' · ورد اليوم ${amountLabel(controller, view.today!.length, from: view.today!.from, to: view.today!.to)}'}',
           ),
           if (editing)
             Padding(
@@ -494,13 +520,13 @@ class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
                     ),
                     const SizedBox(height: 2),
                     Muted(
-                      'نحو ${arabicNumber(schedule.first.length)} آية يوميًا، '
+                      'نحو ${amountLabel(widget.controller, schedule.first.length, from: schedule.first.from, to: schedule.first.to)} يوميًا، '
                       'من ${widget.controller.labelOf(schedule.first.from)} '
                       'إلى ${widget.controller.labelOf(schedule.first.to - 1)}',
                     ),
                     Muted(
                       '${arabicNumber(schedule.length)} يومًا · '
-                      'ينتهي ${dayLabel(DateTime.now().add(Duration(days: schedule.length - 1)))}',
+                      'ينتهي ${hijriLabel(DateTime.now().add(Duration(days: schedule.length - 1)))}',
                     ),
                   ],
                 ),
@@ -598,7 +624,31 @@ class KhatmahDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('الختمة')),
+    appBar: AppBar(
+      title: PopupMenuButton<int>(
+        tooltip: 'تبديل الختمة',
+        onSelected: (id) {
+          if (id == khatmahId) return;
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => KhatmahDetailScreen(
+                controller: controller,
+                khatmahId: id,
+                onOpenReader: onOpenReader,
+              ),
+            ),
+          );
+        },
+        itemBuilder: (_) => [
+          for (final k in controller.all)
+            PopupMenuItem<int>(value: k.id, child: Text(k.name)),
+        ],
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [Text('ختمتي'), Icon(Icons.keyboard_arrow_down, size: 18)],
+        ),
+      ),
+    ),
     body: ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -642,7 +692,7 @@ class KhatmahDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${arabicNumber(view.current)} من ${arabicNumber(KhatmahPlan.totalAyahs)} آية',
+                          positionAmount(controller, view.current),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
@@ -658,7 +708,7 @@ class KhatmahDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'المتبقي ${arabicNumber(view.remaining)} آية'
+                          'المتبقي ${remainingAmount(controller, view)}'
                           '${view.remainingDays > 0 ? ' · ${arabicNumber(view.remainingDays)} يومًا' : ''}',
                           style: const TextStyle(
                             color: Colors.white,
@@ -722,7 +772,12 @@ class KhatmahDetailScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Muted(
-                      '${arabicNumber(today.length)} آية',
+                      amountLabel(
+                        controller,
+                        today.length,
+                        from: today.from,
+                        to: today.to,
+                      ),
                       color: context.brand,
                     ),
                   ],
@@ -859,7 +914,7 @@ class KhatmahDetailScreen extends StatelessWidget {
             Panel(
               child: Column(
                 children: [
-                  _DetailRow('البداية', dayLabel(khatmah.createdAt)),
+                  _DetailRow('البداية', hijriLabel(khatmah.createdAt)),
                   if (khatmah.days != null)
                     _DetailRow(
                       'الانتهاء',
@@ -870,7 +925,12 @@ class KhatmahDetailScreen extends StatelessWidget {
                   if (today != null)
                     _DetailRow(
                       'الورد اليومي',
-                      '${arabicNumber(today.length)} آية',
+                      amountLabel(
+                        controller,
+                        today.length,
+                        from: today.from,
+                        to: today.to,
+                      ),
                     ),
                   _DetailRow('النوع', 'ختمة ${khatmah.type.label}'),
                   _DetailRow(

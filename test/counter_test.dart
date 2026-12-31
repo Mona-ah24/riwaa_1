@@ -13,6 +13,8 @@ class _Repository implements AzkarRepository {
   final List<Dhikr> list;
   @override
   List<Dhikr> items({required String categoryId}) => list;
+  @override
+  List<AzkarCategory> categories() => const [];
 }
 
 Future<void> show(WidgetTester tester, Widget child) async {
@@ -48,7 +50,8 @@ void main() {
     await tester.pump();
     expect(session.count, 1);
 
-    await tap(tester, 'تسبيح');
+    await tester.tap(ring('١'));
+    await tester.pump();
     expect(session.count, 2);
   });
 
@@ -234,7 +237,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap(tester, 'تسبيح');
+    await tester.tap(ring('٠'));
+    await tester.pump();
     await swipe(-200); // لليسار: التالية
     expect(session.selected, 1);
     expect(session.count, 0);
@@ -245,7 +249,10 @@ void main() {
 
     await swipe(200); // من الأولى إلى الأخيرة
     expect(session.selected, last);
-    expect(find.text(TasbeehSession.phrases[last]), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('tasbeeh-current'))).data,
+      TasbeehSession.phrases[last],
+    );
     await swipe(-200);
     expect(session.selected, 0);
     expect(session.count, 1);

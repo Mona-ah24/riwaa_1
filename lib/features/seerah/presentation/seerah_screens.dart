@@ -1,26 +1,55 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/riwaa_theme.dart';
 import '../../../core/widgets/riwaa_widgets.dart';
 import '../domain/seerah.dart';
 import '../domain/seerah_repository.dart';
+import 'seerah_progress.dart';
 
 void _open(BuildContext context, Widget page) => Navigator.of(
   context,
 ).push(MaterialPageRoute<void>(builder: (_) => page));
 
 class SeerahHomeScreen extends StatefulWidget {
-  const SeerahHomeScreen({super.key, required this.repository});
+  const SeerahHomeScreen({
+    super.key,
+    required this.repository,
+    this.preferences,
+  });
   final SeerahRepository repository;
+  final SharedPreferences? preferences;
 
   @override
   State<SeerahHomeScreen> createState() => _SeerahHomeScreenState();
 }
 
 class _SeerahHomeScreenState extends State<SeerahHomeScreen> {
-  late final Future<List<SeerahCategory>> _future = widget.repository.categories();
+  late final Future<List<SeerahCategory>> _future = widget.repository
+      .categories();
+  late final SeerahProgress _progress = SeerahProgress(widget.preferences);
   String? _expanded;
+
+  @override
+  void dispose() {
+    _progress.dispose();
+    super.dispose();
+  }
+
+  void _openEvent(SeerahEvent event) {
+    _progress.touch(event.categoryId, event.id);
+    _open(context, SeerahEventScreen(event: event, progress: _progress));
+  }
+
+  /// تقدير دقائق القراءة من طول النص (١٥٠ كلمة في الدقيقة).
+  static int minutesOf(SeerahEvent event) {
+    final words = event.body
+        .split(RegExp(r'\s+'))
+        .where((word) => word.trim().isNotEmpty)
+        .length;
+    return (words / 150).ceil().clamp(1, 90);
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -30,7 +59,10 @@ class _SeerahHomeScreenState extends State<SeerahHomeScreen> {
         TextButton(
           onPressed: () => _open(
             context,
-            SeerahSearchScreen(repository: widget.repository),
+            SeerahSearchScreen(
+              repository: widget.repository,
+              progress: _progress,
+            ),
           ),
           child: const Text('بحث'),
         ),
@@ -43,83 +75,136 @@ class _SeerahHomeScreenState extends State<SeerahHomeScreen> {
         if (categories == null) {
           return const Center(child: CircularProgressIndicator());
         }
-        final events = categories.fold<int>(0, (sum, c) => sum + c.events.length);
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(17, 8, 17, 20),
-          children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 18, 14, 18),
-              decoration: BoxDecoration(
-                color: RiwaaColors.green,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.brightness_7_outlined,
-                    color: RiwaaColors.gold.withValues(alpha: .9),
+        final allEvents = [
+          for (final category in categories) ...category.events,
+        ];
+        final minutes = allEvents.fold<int>(0, (sum, e) => sum + minutesOf(e));
+        return ListenableBuilder(
+          listenable: _progress,
+          builder: (context, _) {
+            final doneStages = categories
+                .where(
+                  (c) =>
+                      c.events.isNotEmpty &&
+                      c.events.every((e) => _progress.isRead(e.id)),
+                )
+                .length;
+            final continueEvent = _continueEvent(categories);
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(17, 8, 17, 20),
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 18, 14, 18),
+                  decoration: BoxDecoration(
+                    color: RiwaaColors.green,
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'السيرة النبوية',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.brightness_7_outlined,
+                        color: RiwaaColors.gold.withValues(alpha: .9),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'السيرة النبوية',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Muted(
+                        'من المولد إلى الوفاة',
+                        align: TextAlign.center,
+                        color: Colors.white70,
+                      ),
+                      const SizedBox(height: 6),
+                      Divider(
+                        color: RiwaaColors.gold.withValues(alpha: .35),
+                        height: 14,
+                      ),
+                      Text(
+                        '${arabicNumber(categories.length)} مراحل · '
+                        '${arabicNumber(allEvents.length)} حدثًا · '
+                        '${arabicNumber(minutes)} دقيقة',
+                        style: const TextStyle(
+                          color: RiwaaColors.gold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Wrap(
+                  spacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const SectionTitle('المراحل والأحداث'),
+                    Muted(
+                      'أكملت ${arabicNumber(doneStages)} من '
+                      '${arabicNumber(categories.length)}',
+                      color: RiwaaColors.gold,
+                    ),
+                  ],
+                ),
+                for (var i = 0; i < categories.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _StageCard(
+                      index: i + 1,
+                      category: categories[i],
+                      expanded: _expanded == categories[i].id,
+                      progress: _progress,
+                      onToggle: () => setState(
+                        () => _expanded = _expanded == categories[i].id
+                            ? null
+                            : categories[i].id,
+                      ),
+                      onOpen: () => _open(
+                        context,
+                        SeerahCategoryScreen(
+                          category: categories[i],
+                          repository: widget.repository,
+                          progress: _progress,
+                        ),
+                      ),
+                      onOpenEvent: _openEvent,
                     ),
                   ),
-                  const Muted('من المولد إلى الوفاة', align: TextAlign.center),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${arabicNumber(categories.length)} مراحل · '
-                    '${arabicNumber(events)} حدثًا',
-                    style: const TextStyle(
-                      color: RiwaaColors.gold,
-                      fontSize: 12,
+                if (continueEvent != null) ...[
+                  const SizedBox(height: 6),
+                  FilledButton.icon(
+                    onPressed: () => _openEvent(continueEvent),
+                    icon: const Icon(Icons.play_arrow, size: 18),
+                    label: Text(
+                      'متابعة: ${continueEvent.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
-              ),
-            ),
-            Row(
-              children: [
-                const Flexible(child: SectionTitle('المراحل والأحداث')),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => _open(
-                    context,
-                    SeerahLibraryScreen(repository: widget.repository),
-                  ),
-                  child: const Text('المصادر'),
-                ),
               ],
-            ),
-            for (var i = 0; i < categories.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _StageCard(
-                  index: i + 1,
-                  category: categories[i],
-                  expanded: _expanded == categories[i].id,
-                  onToggle: () => setState(
-                    () => _expanded = _expanded == categories[i].id
-                        ? null
-                        : categories[i].id,
-                  ),
-                  onOpen: () => _open(
-                    context,
-                    SeerahCategoryScreen(
-                      category: categories[i],
-                      repository: widget.repository,
-                    ),
-                  ),
-                ),
-              ),
-          ],
+            );
+          },
         );
       },
     ),
   );
+
+  /// آخر حدث فُتح ولم يكتمل، وإلا أول حدث غير مقروء.
+  SeerahEvent? _continueEvent(List<SeerahCategory> categories) {
+    final all = [for (final category in categories) ...category.events];
+    if (all.isEmpty) return null;
+    final lastId = _progress.lastEventId;
+    for (final event in all) {
+      if (event.id == lastId && !_progress.isRead(event.id)) return event;
+    }
+    for (final event in all) {
+      if (!_progress.isRead(event.id)) return event;
+    }
+    return null;
+  }
 }
 
 class _StageCard extends StatelessWidget {
@@ -127,130 +212,194 @@ class _StageCard extends StatelessWidget {
     required this.index,
     required this.category,
     required this.expanded,
+    required this.progress,
     required this.onToggle,
     required this.onOpen,
+    required this.onOpenEvent,
   });
 
   final int index;
   final SeerahCategory category;
   final bool expanded;
+  final SeerahProgress progress;
   final VoidCallback onToggle;
   final VoidCallback onOpen;
+  final ValueChanged<SeerahEvent> onOpenEvent;
+
+  String get _status {
+    final total = category.events.length;
+    if (total == 0) return 'لا أحداث';
+    final read = progress.readCount(category.events.map((e) => e.id));
+    if (read == 0) return 'لم يبدأ';
+    if (read == total) return 'مكتملة';
+    return 'قيد القراءة';
+  }
 
   @override
-  Widget build(BuildContext context) => Panel(
-    padding: EdgeInsets.zero,
-    child: Column(
-      children: [
-        InkWell(
-          onTap: category.events.isEmpty ? onOpen : onToggle,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-            child: Row(
-              children: [
-                Icon(
-                  expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                  size: 18,
-                  color: context.muted,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final read = progress.readCount(category.events.map((e) => e.id));
+    final total = category.events.length;
+    return Panel(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          InkWell(
+            onTap: category.events.isEmpty ? onOpen : onToggle,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+              child: Row(
+                children: [
+                  Icon(
+                    expanded
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 18,
+                    color: context.muted,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          category.title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                        Muted(
+                          [
+                            if (category.era != null) category.era!,
+                            '${arabicNumber(total)} حدث',
+                          ].join(' · '),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        category.title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
+                        _status,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: read == total && total > 0
+                              ? context.brand
+                              : RiwaaColors.gold,
                         ),
                       ),
-                      Muted(
-                        [
-                          if (category.era != null) category.era!,
-                          '${arabicNumber(category.events.length)} حدث',
-                        ].join(' · '),
-                      ),
+                      if (total > 0)
+                        Muted('${arabicNumber(read)}/${arabicNumber(total)}'),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 30,
-                  height: 30,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: RiwaaColors.gold),
-                  ),
-                  child: Text(
-                    arabicNumber(index),
-                    style: const TextStyle(
-                      color: RiwaaColors.gold,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: RiwaaColors.gold),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (expanded)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-            child: Column(
-              children: [
-                Divider(color: context.line, height: 1),
-                for (final event in category.events)
-                  InkWell(
-                    onTap: () => _open(
-                      context,
-                      SeerahEventScreen(event: event),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.bookmark_border, size: 16),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  event.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Muted(
-                                  [
-                                    if (event.dateLabel != null)
-                                      event.dateLabel!,
-                                    if (event.place != null) event.place!,
-                                  ].join(' · '),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (event.draft)
-                            const _DraftBadge(),
-                        ],
+                    child: Text(
+                      arabicNumber(index),
+                      style: const TextStyle(
+                        color: RiwaaColors.gold,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
                       ),
                     ),
                   ),
-                if (category.events.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10),
-                    child: Muted('لا توجد أحداث بعد. تُضاف من المصدر المعتمد.'),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
-      ],
-    ),
-  );
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+              child: Column(
+                children: [
+                  Divider(color: context.line, height: 1),
+                  for (final event in category.events)
+                    InkWell(
+                      onTap: () => onOpenEvent(event),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: Row(
+                          children: [
+                            InkWell(
+                              onTap: () => progress.toggleBookmark(event.id),
+                              child: Padding(
+                                padding: const EdgeInsets.all(3),
+                                child: Icon(
+                                  progress.isBookmarked(event.id)
+                                      ? Icons.bookmark
+                                      : Icons.bookmark_border,
+                                  size: 16,
+                                  color: progress.isBookmarked(event.id)
+                                      ? RiwaaColors.gold
+                                      : context.muted,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => progress.toggleRead(event.id),
+                              child: Padding(
+                                padding: const EdgeInsets.all(3),
+                                child: Icon(
+                                  progress.isRead(event.id)
+                                      ? Icons.check_box
+                                      : Icons.check_box_outline_blank,
+                                  size: 16,
+                                  color: progress.isRead(event.id)
+                                      ? RiwaaColors.green
+                                      : context.muted,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    event.title,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Muted(
+                                    [
+                                      if (event.dateLabel != null)
+                                        event.dateLabel!,
+                                      if (event.place != null) event.place!,
+                                      '${arabicNumber(_SeerahHomeScreenState.minutesOf(event))} دقائق',
+                                    ].join(' · '),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (event.draft) const _DraftBadge(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (category.events.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: Muted(
+                        'لا توجد أحداث بعد. تُضاف من المصدر المعتمد.',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _DraftBadge extends StatelessWidget {
@@ -275,10 +424,12 @@ class SeerahCategoryScreen extends StatelessWidget {
     super.key,
     required this.category,
     required this.repository,
+    this.progress,
   });
 
   final SeerahCategory category;
   final SeerahRepository repository;
+  final SeerahProgress? progress;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -300,13 +451,18 @@ class SeerahCategoryScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: RowPanel(
-              icon: Icons.menu_book_outlined,
+              icon: (progress?.isRead(event.id) ?? false)
+                  ? Icons.check_circle
+                  : Icons.menu_book_outlined,
               title: event.title,
               subtitle: [
                 if (event.dateLabel != null) event.dateLabel!,
                 if (event.place != null) event.place!,
               ].join(' · '),
-              onTap: () => _open(context, SeerahEventScreen(event: event)),
+              onTap: () => _open(
+                context,
+                SeerahEventScreen(event: event, progress: progress),
+              ),
             ),
           ),
       ],
@@ -315,12 +471,35 @@ class SeerahCategoryScreen extends StatelessWidget {
 }
 
 class SeerahEventScreen extends StatelessWidget {
-  const SeerahEventScreen({super.key, required this.event});
+  const SeerahEventScreen({super.key, required this.event, this.progress});
   final SeerahEvent event;
+  final SeerahProgress? progress;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('السيرة النبوية')),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: progress ?? _NoProgress.instance,
+    builder: (context, _) => _build(context),
+  );
+
+  Widget _build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('السيرة النبوية'),
+      actions: [
+        if (progress != null)
+          IconButton(
+            tooltip: 'حفظ الحدث',
+            onPressed: () => progress!.toggleBookmark(event.id),
+            icon: Icon(
+              progress!.isBookmarked(event.id)
+                  ? Icons.bookmark
+                  : Icons.bookmark_border,
+              color: progress!.isBookmarked(event.id)
+                  ? RiwaaColors.gold
+                  : null,
+            ),
+          ),
+      ],
+    ),
     body: ListView(
       padding: const EdgeInsets.fromLTRB(17, 8, 17, 20),
       children: [
@@ -416,22 +595,68 @@ class SeerahEventScreen extends StatelessWidget {
             ],
           ),
         ),
+        if (progress != null) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => progress!.toggleRead(event.id),
+            icon: Icon(
+              progress!.isRead(event.id)
+                  ? Icons.check_circle
+                  : Icons.check_circle_outline,
+              size: 18,
+            ),
+            label: Text(
+              progress!.isRead(event.id) ? 'مقروء · إلغاء' : 'علّمي كمقروء',
+            ),
+          ),
+        ],
       ],
     ),
   );
 }
 
 class SeerahSearchScreen extends StatefulWidget {
-  const SeerahSearchScreen({super.key, required this.repository});
+  const SeerahSearchScreen({
+    super.key,
+    required this.repository,
+    this.progress,
+  });
   final SeerahRepository repository;
+  final SeerahProgress? progress;
 
   @override
   State<SeerahSearchScreen> createState() => _SeerahSearchScreenState();
 }
 
 class _SeerahSearchScreenState extends State<SeerahSearchScreen> {
+  static const suggestions = [
+    'الهجرة',
+    'بدر',
+    'الخندق',
+    'الفتح',
+    'الوفاة',
+    'الأمانة',
+  ];
+
   SeerahResults results = const SeerahResults();
   String query = '';
+  final _controller = TextEditingController();
+  late final Future<Map<String, String>> _titles = widget.repository
+      .categories()
+      .then((list) => {for (final c in list) c.id: c.title});
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(String value) async {
+    query = value;
+    final found = await widget.repository.search(value);
+    if (!mounted) return;
+    setState(() => results = found);
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -441,12 +666,25 @@ class _SeerahSearchScreenState extends State<SeerahSearchScreen> {
       children: [
         SearchBox(
           label: 'ابحثي في أسماء المراحل والأحداث',
-          onChanged: (value) async {
-            query = value;
-            final found = await widget.repository.search(value);
-            if (!mounted) return;
-            setState(() => results = found);
-          },
+          controller: _controller,
+          onChanged: _run,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final word in suggestions)
+                ActionChip(
+                  label: Text(word, style: const TextStyle(fontSize: 12)),
+                  onPressed: () {
+                    _controller.text = word;
+                    _run(word);
+                  },
+                ),
+            ],
+          ),
         ),
         if (query.trim().isEmpty)
           const Padding(
@@ -484,16 +722,48 @@ class _SeerahSearchScreenState extends State<SeerahSearchScreen> {
           ],
           if (results.events.isNotEmpty) ...[
             SectionTitle('أحداث · ${arabicNumber(results.events.length)}'),
-            for (final event in results.events)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 7),
-                child: RowPanel(
-                  icon: Icons.menu_book_outlined,
-                  title: event.title,
-                  subtitle: event.dateLabel,
-                  onTap: () => _open(context, SeerahEventScreen(event: event)),
-                ),
-              ),
+            FutureBuilder<Map<String, String>>(
+              future: _titles,
+              builder: (context, snapshot) {
+                final titles = snapshot.data ?? const <String, String>{};
+                final grouped = <String, List<SeerahEvent>>{};
+                for (final event in results.events) {
+                  grouped.putIfAbsent(event.categoryId, () => []).add(event);
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final entry in grouped.entries) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 4),
+                        child: Muted(
+                          titles[entry.key] ?? entry.key,
+                          color: RiwaaColors.gold,
+                        ),
+                      ),
+                      for (final event in entry.value)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 7),
+                          child: RowPanel(
+                            icon: (widget.progress?.isRead(event.id) ?? false)
+                                ? Icons.check_circle
+                                : Icons.menu_book_outlined,
+                            title: event.title,
+                            subtitle: event.dateLabel,
+                            onTap: () => _open(
+                              context,
+                              SeerahEventScreen(
+                                event: event,
+                                progress: widget.progress,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ],
+                );
+              },
+            ),
           ],
         ],
       ],
@@ -605,4 +875,8 @@ class SeerahBookScreen extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _NoProgress {
+  static final ChangeNotifier instance = ChangeNotifier();
 }

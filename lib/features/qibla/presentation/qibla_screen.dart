@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geomag/geomag.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/theme/riwaa_theme.dart';
 import '../../../core/widgets/riwaa_widgets.dart';
 import '../../prayer_times/domain/city.dart';
 import '../../prayer_times/domain/prayer_times_repository.dart';
@@ -251,6 +252,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       };
       return RiwaaPage(
         title: 'اتجاه القبلة',
+        caption: 'أبعِدي الجوال عن المعادن، وحرّكيه ببطء حتى يستقر المؤشر',
         children: [
           Panel(
             child: Column(
@@ -284,14 +286,64 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
               ],
             ),
           ],
-          if (bearing != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              '${arabicNumber(bearing.round() % 360)}° · ${directionName(bearing)}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+          if (bearing != null && distance != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Panel(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          '${arabicNumber(bearing.round() % 360)}°',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const Muted(
+                          'من الشمال',
+                          align: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Panel(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          '${arabicNumber(distance.round())} كم',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const Muted(
+                          'إلى الكعبة',
+                          align: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const Muted('من الشمال الحقيقي', align: TextAlign.center),
+            const SizedBox(height: 6),
+            Muted(
+              '${directionName(bearing)} · ${c.name ?? 'موقعك الحالي'}',
+              align: TextAlign.center,
+            ),
           ],
           if (c.noSensor)
             const Muted('البوصلة غير متاحة على هذا الجهاز.')
@@ -332,15 +384,35 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
               child: const Text('معايرة البوصلة'),
             ),
           ],
-          if (bearing != null && distance != null) ...[
+          if (bearing != null) ...[
             const SizedBox(height: 8),
-            Text(
-              'المسافة إلى الكعبة: ${arabicNumber(distance.round())} كم',
-              textAlign: TextAlign.center,
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: RiwaaColors.gold.withValues(alpha: .10),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline,
+                    size: 17,
+                    color: RiwaaColors.gold,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Muted(
+                      'إذا تحرّك المؤشر كثيرًا، أبعِدي الجوال عن المعادن '
+                      'وأعيدي المعايرة بتحريكه على شكل ٨.',
+                    ),
+                  ),
+                ],
+              ),
             ),
-            Text(
-              'اتجاه القبلة من الشمال: ${arabicNumber(bearing.round() % 360)}°',
-              textAlign: TextAlign.center,
+            const SizedBox(height: 6),
+            const Muted(
+              'الاتجاه محسوب من موقعك الحالي، ويعمل دون إنترنت.',
+              align: TextAlign.center,
             ),
           ],
         ],

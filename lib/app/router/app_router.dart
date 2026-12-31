@@ -62,7 +62,15 @@ GoRouter createRouter({
           branch(
             '/',
             (_, _) =>
-                HomePage(prayers: prayers, reading: reading, khatmah: khatmah),
+                HomePage(
+                  prayers: prayers,
+                  reading: reading,
+                  khatmah: khatmah,
+                  quran: quran,
+                  audio: audio,
+                  azkar: azkar,
+                  azkarState: azkarState,
+                ),
           ),
           branch(
             '/quran',
@@ -217,7 +225,7 @@ GoRouter createRouter({
         path: '/seerah',
         builder: (_, _) => seerah == null
             ? const _MissingPage(name: 'السيرة النبوية')
-            : SeerahHomeScreen(repository: seerah),
+            : SeerahHomeScreen(repository: seerah, preferences: preferences),
       ),
       GoRoute(
         path: '/settings',

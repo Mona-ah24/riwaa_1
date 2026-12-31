@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../data/quran_pages.dart';
 import '../domain/khatmah.dart';
 import '../domain/khatmah_plan.dart';
 import '../domain/khatmah_repository.dart';
@@ -66,6 +67,12 @@ class KhatmahController extends ChangeNotifier {
 
   List<Khatmah> _all = const [];
   final _views = <int, KhatmahView>{};
+
+  /// صفحات المصحف إن توفرت، فتُعرض المقادير بالصفحات كما في التصميم.
+  QuranPages pages = const QuranPages([]);
+  bool get usesPages => pages.known;
+  int pageOf(int offset) => pages.pageOf(offset);
+  int pagesBetween(int from, int to) => pages.pagesBetween(from, to);
 
   List<Khatmah> get all => _all;
   List<Khatmah> get active => _all

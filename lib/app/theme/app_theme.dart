@@ -1,5 +1,16 @@
 import 'package:flutter/material.dart';
 
+/// خطوط التطبيق.
+abstract final class AppFonts {
+  /// خط الواجهة كما في التصاميم المعتمدة.
+  static const ui = 'IBM Plex Sans Arabic';
+
+  /// خط نص المصحف والتلاوة.
+  static const quran = 'Amiri Quran';
+
+  static const fallback = <String>['Noto Naskh Arabic', 'Roboto'];
+}
+
 abstract final class AppColors {
   static const background = Color(0xFFFAFBF9);
   static const ink = Color(0xFF0C2928);
@@ -60,7 +71,13 @@ abstract final class AppTheme {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
     );
-    return ThemeData(
+    // خط واحد لكل الشاشات: العناوين والنصوص والأزرار وشريط التنقل.
+    final base = ThemeData(
+      colorScheme: scheme,
+      fontFamily: AppFonts.ui,
+      fontFamilyFallback: AppFonts.fallback,
+    );
+    return base.copyWith(
       colorScheme: scheme,
       scaffoldBackgroundColor: surface,
       appBarTheme: AppBarTheme(backgroundColor: surface, foregroundColor: text),

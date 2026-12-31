@@ -14,6 +14,7 @@ import '../features/audio/data/quran_audio_api.dart';
 import '../features/audio/domain/audio_repository.dart';
 import '../features/audio/presentation/audio_controller.dart';
 import '../features/khatmah/data/drift_khatmah_repository.dart';
+import '../features/khatmah/data/quran_pages.dart';
 import '../features/khatmah/domain/khatmah_repository.dart';
 import '../features/khatmah/presentation/khatmah_controller.dart';
 import '../features/khatmah/presentation/khatmah_reminder.dart';
@@ -58,6 +59,7 @@ class RiwaaApp extends StatefulWidget {
     this.audioRepository,
     this.downloads,
     this.khatmahReminder,
+    this.quranPages,
   });
 
   final SettingsRepository repository;
@@ -79,6 +81,7 @@ class RiwaaApp extends StatefulWidget {
   final AudioRepository? audioRepository;
   final DownloadManager? downloads;
   final KhatmahReminder? khatmahReminder;
+  final QuranPages? quranPages;
 
   @override
   State<RiwaaApp> createState() => _RiwaaAppState();
@@ -111,11 +114,11 @@ class _RiwaaAppState extends State<RiwaaApp> with WidgetsBindingObserver {
   ]);
   late final _khatmah = widget.database == null
       ? null
-      : KhatmahController(
+      : (KhatmahController(
           repository: DriftKhatmahRepository(widget.database!),
           positions: _positions,
           reminders: widget.khatmahReminder ?? const SilentKhatmahReminder(),
-        );
+        )..pages = widget.quranPages ?? const QuranPages([]));
   late final _azkarReminders = AzkarReminderController(
     widget.azkarNotifier ?? LocalAzkarNotifier(),
     widget.preferences,

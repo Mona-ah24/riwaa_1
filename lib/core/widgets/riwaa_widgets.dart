@@ -54,14 +54,23 @@ class RiwaaPage extends StatelessWidget {
 }
 
 class Muted extends StatelessWidget {
-  const Muted(this.text, {super.key, this.align, this.color});
+  const Muted(
+    this.text, {
+    super.key,
+    this.align,
+    this.color,
+    this.maxLines,
+  });
   final String text;
   final TextAlign? align;
   final Color? color;
+  final int? maxLines;
   @override
   Widget build(BuildContext context) => Text(
     text,
     textAlign: align,
+    maxLines: maxLines,
+    overflow: maxLines == null ? null : TextOverflow.ellipsis,
     style: context.ui.textTheme.bodySmall?.copyWith(
       color: color ?? context.muted,
       height: 1.6,
@@ -328,11 +337,18 @@ class ChoiceStrip extends StatelessWidget {
 }
 
 class SearchBox extends StatelessWidget {
-  const SearchBox({super.key, required this.label, required this.onChanged});
+  const SearchBox({
+    super.key,
+    required this.label,
+    required this.onChanged,
+    this.controller,
+  });
   final String label;
   final ValueChanged<String> onChanged;
+  final TextEditingController? controller;
   @override
   Widget build(BuildContext context) => TextField(
+    controller: controller,
     onChanged: onChanged,
     textInputAction: TextInputAction.search,
     decoration: InputDecoration(
@@ -387,18 +403,27 @@ class CountRing extends StatelessWidget {
     required this.label,
     required this.color,
     this.onTap,
+    this.background,
+    this.borderColor,
+    this.caption,
   });
   final String value;
   final String label;
   final Color color;
   final VoidCallback? onTap;
+
+  /// تعبئة الدائرة (السبحة) وحدودها، واختياريًا سطر إرشادي أسفل الرقم.
+  final Color? background;
+  final Color? borderColor;
+  final String? caption;
   @override
   Widget build(BuildContext context) => Center(
     child: Container(
       constraints: const BoxConstraints(minWidth: 145, minHeight: 145),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: color, width: 2.5),
+        color: background,
+        border: Border.all(color: borderColor ?? color, width: 2.5),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -420,7 +445,19 @@ class CountRing extends StatelessWidget {
                     height: 1.25,
                   ),
                 ),
-                Muted(label, align: TextAlign.center),
+                Muted(
+                  label,
+                  align: TextAlign.center,
+                  color: background == null ? null : Colors.white70,
+                ),
+                if (caption != null) ...[
+                  const SizedBox(height: 6),
+                  Muted(
+                    caption!,
+                    align: TextAlign.center,
+                    color: background == null ? null : Colors.white60,
+                  ),
+                ],
               ],
             ),
           ),
