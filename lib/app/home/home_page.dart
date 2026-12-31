@@ -596,7 +596,7 @@ class _Header extends StatelessWidget {
           _RoundIcon(
         icon: Icons.notifications_none,
         tooltip: 'الإشعارات',
-        onTap: () => context.push('/settings'),
+        onTap: () => context.push('/notifications'),
         dot: true,
       ),
           const SizedBox(width: 8),

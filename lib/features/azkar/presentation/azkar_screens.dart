@@ -422,7 +422,12 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
       final count = target == null
           ? 0
           : widget.state.count(key).clamp(0, target);
-      final atTarget = target != null && count >= target;
+      // الإكمال يبقى ظاهرًا حتى بعد تصفير العدّ التلقائي، فيعتمد على
+      // الحالة المحفوظة لا على العدّ وحده.
+      final atTarget =
+          target != null &&
+          (count >= target ||
+              (item != null && widget.state.isDone(widget.categoryId, item.id)));
       final increment = target == null || atTarget
           ? null
           : () => _count(key, target, active, items.length);
@@ -587,10 +592,14 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
               const SizedBox(height: 8),
               Center(
                 child: OutlinedButton(
-                  onPressed: count > 0
+                  onPressed: count > 0 || atTarget
                       ? () {
                           _advance?.cancel();
                           widget.state.resetCount(key);
+                          widget.state.unmarkDone(
+                            widget.categoryId,
+                            item.id,
+                          );
                           if (done) setState(() => done = false);
                         }
                       : null,

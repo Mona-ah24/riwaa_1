@@ -58,6 +58,13 @@ class AzkarState extends ChangeNotifier {
     }
   }
 
+  void unmarkDone(String category, String id) {
+    final set = doneIn(category);
+    if (set.remove(id)) {
+      _prefs?.setStringList('azkar.done.$category', set.toList());
+    }
+  }
+
   void clearDone(String category) {
     _done[category] = <String>{};
     _prefs?.remove('azkar.done.$category');

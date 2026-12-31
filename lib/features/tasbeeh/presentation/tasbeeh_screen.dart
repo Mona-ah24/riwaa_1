@@ -77,6 +77,19 @@ class TasbeehChime {
   }
 }
 
+/// تسبيحة واحدة في القائمة: نص وهدف، ومخصّصة أو من الأصل.
+class TasbeehPhrase {
+  const TasbeehPhrase({
+    required this.id,
+    required this.text,
+    required this.target,
+    this.custom = false,
+  });
+  final String id, text;
+  final int target;
+  final bool custom;
+}
+
 class TasbeehSession extends ChangeNotifier {
   static const phrases = [
     'سبحان الله',
@@ -102,6 +115,7 @@ class TasbeehSession extends ChangeNotifier {
       _autoSave = _prefs?.getBool('tasbeeh.autosave') ?? true;
   final SharedPreferences? _prefs;
   final List<int> _counts;
+  final List<TasbeehPhrase> _custom = [];
   int _selected;
   bool _autoSave;
   void Function(int phrase)? onIncrement;
@@ -110,13 +124,79 @@ class TasbeehSession extends ChangeNotifier {
   void Function(int phrase)? onTargetReached;
   final Set<int> _announced = {};
 
+  /// كل التسبيحات: الأصلية ثم المخصّصة.
+  List<TasbeehPhrase> get items => [
+    for (var i = 0; i < phrases.length; i++)
+      TasbeehPhrase(
+        id: 'builtin-$i',
+        text: phrases[i],
+        target: targets[i],
+      ),
+    ..._custom,
+  ];
+
   int get selected => _selected;
   int get count => _counts[_selected];
-  int get target => targets[_selected];
+  int get target => items[_selected].target;
   bool get autoSave => _autoSave;
 
   int countFor(int index) => _counts[index];
   int get total => _counts.fold(0, (sum, value) => sum + value);
+
+  /// تحميل التسبيحات المخصّصة المحفوظة على الجهاز.
+  void loadCustom() {
+    final raw = _prefs?.getStringList('tasbeeh.custom') ?? const <String>[];
+    _custom
+      ..clear()
+      ..addAll([
+        for (final line in raw)
+          if (line.split('|') case [final id, final text, final target])
+            if (int.tryParse(target) != null)
+              TasbeehPhrase(
+                id: id,
+                text: text,
+                target: int.parse(target),
+                custom: true,
+              ),
+      ]);
+    _grow();
+    notifyListeners();
+  }
+
+  void _grow() {
+    final need = items.length;
+    while (_counts.length < need) {
+      final index = _counts.length;
+      _counts.add(_prefs?.getInt('tasbeeh.count.$index') ?? 0);
+    }
+  }
+
+  Future<void> addCustom(String text, int target) async {
+    final id = 'custom-${DateTime.now().microsecondsSinceEpoch}';
+    _custom.add(
+      TasbeehPhrase(id: id, text: text.trim(), target: target, custom: true),
+    );
+    _grow();
+    await _saveCustom();
+    _selected = items.length - 1;
+    if (_autoSave) _prefs?.setInt('tasbeeh.selected', _selected);
+    notifyListeners();
+  }
+
+  Future<void> removeCustom(int index) async {
+    if (index < phrases.length || index >= items.length) return;
+    _custom.removeAt(index - phrases.length);
+    _grow();
+    await _saveCustom();
+    if (_selected >= items.length) _selected = items.length - 1;
+    notifyListeners();
+  }
+
+  Future<void> _saveCustom() async {
+    await _prefs?.setStringList('tasbeeh.custom', [
+      for (final item in _custom) '${item.id}|${item.text}|${item.target}',
+    ]);
+  }
 
   /// مجموع اليوم: يُصفَّر تلقائيًا مع بداية يوم جديد.
   int get dailyTotal =>
@@ -133,14 +213,14 @@ class TasbeehSession extends ChangeNotifier {
 
   void select(int index) {
     if (index == _selected) return;
-    RangeError.checkValidIndex(index, phrases);
+    RangeError.checkValidIndex(index, items);
     _selected = index;
     if (_autoSave) _prefs?.setInt('tasbeeh.selected', index);
     notifyListeners();
   }
 
   /// التالية (1) أو السابقة (-1) مع الدوران بين طرفي القائمة.
-  void step(int by) => select((_selected + by) % phrases.length);
+  void step(int by) => select((_selected + by) % items.length);
 
   void increment() {
     _counts[_selected]++;
@@ -151,7 +231,7 @@ class TasbeehSession extends ChangeNotifier {
       prefs.setInt(key, (prefs.getInt(key) ?? 0) + 1);
     }
     onIncrement?.call(_selected);
-    if (_counts[_selected] == targets[_selected] &&
+    if (_counts[_selected] == items[_selected].target &&
         _announced.add(_selected)) {
       onTargetReached?.call(_selected);
     }
@@ -182,6 +262,53 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
   void initState() {
     super.initState();
     widget.session.onTargetReached = (_) => unawaited(_chime.play());
+    widget.session.loadCustom();
+  }
+
+  Future<void> _addCustom(BuildContext context) async {
+    final text = TextEditingController();
+    final target = TextEditingController(text: '33');
+    final added = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('أضف تسبيحًا'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: text,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'نص التسبيح'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: target,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'الهدف'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('إضافة'),
+          ),
+        ],
+      ),
+    );
+    final number = int.tryParse(target.text.trim()) ?? 33;
+    if (added == true && text.text.trim().isNotEmpty) {
+      await widget.session.addCustom(
+        text.text,
+        number.clamp(1, 10000),
+      );
+    }
+    text.dispose();
+    target.dispose();
   }
 
   @override
@@ -254,7 +381,7 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
               const SizedBox(height: 8),
               const Muted('التسبيحة الحالية', align: TextAlign.center),
               Text(
-                TasbeehSession.phrases[session.selected],
+                session.items[session.selected].text,
                 key: const ValueKey('tasbeeh-current'),
                 textAlign: TextAlign.center,
                 style: context.ui.textTheme.headlineSmall?.copyWith(
@@ -278,6 +405,15 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
                 alignment: WrapAlignment.spaceBetween,
                 children: [
                   const SectionTitle('التسابيح'),
+                  TextButton.icon(
+                    onPressed: () => _addCustom(context),
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('أضف تسبيحًا'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      textStyle: const TextStyle(fontSize: 12),
+                    ),
+                  ),
                   InkWell(
                     onTap: () => session.setAutoSave(!session.autoSave),
                     borderRadius: BorderRadius.circular(20),
@@ -305,15 +441,19 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
                   ),
                 ],
               ),
-              for (var i = 0; i < TasbeehSession.phrases.length; i++)
+              for (var i = 0; i < session.items.length; i++)
                 _PhraseRow(
-                  phrase: TasbeehSession.phrases[i],
+                  phrase: session.items[i].text,
                   count: session.countFor(i),
                   active: i == session.selected,
+                  custom: session.items[i].custom,
                   onTap: () {
                     _direction = 0;
                     session.select(i);
                   },
+                  onDelete: session.items[i].custom
+                      ? () => session.removeCustom(i)
+                      : null,
                 ),
               const Divider(height: 18),
               Wrap(
@@ -353,12 +493,16 @@ class _PhraseRow extends StatelessWidget {
     required this.count,
     required this.active,
     required this.onTap,
+    this.custom = false,
+    this.onDelete,
   });
 
   final String phrase;
   final int count;
   final bool active;
+  final bool custom;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) => InkWell(
@@ -400,6 +544,17 @@ class _PhraseRow extends StatelessWidget {
               ),
             ),
           ),
+          if (custom && onDelete != null)
+            IconButton(
+              tooltip: 'حذف التسبيح',
+              onPressed: onDelete,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                Icons.close,
+                size: 16,
+                color: context.muted,
+              ),
+            ),
         ],
       ),
     ),

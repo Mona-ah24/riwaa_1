@@ -105,6 +105,8 @@ void main() {
     expect(restored.count('evening/a'), 0);
 
     await tester.pumpAndSettle();
+    // الإكمال السابق يبقى محفوظًا، فالتصفير أولًا ثم العدّ من جديد.
+    await tap(tester, 'تصفير العداد');
     await tap(tester, 'نص أول');
     expect(ring('١'), findsOneWidget);
     await tap(tester, 'تصفير العداد');
@@ -412,5 +414,68 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('نص أول'), findsOneWidget);
+  });
+
+  testWidgets('الإكمال يبقى ظاهرًا بعد مهلة الانتقال عندما يكون الانتقال التلقائي مغلقًا', (
+    tester,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final state = AzkarState(prefs);
+    addTearDown(state.dispose);
+    const repository = _Repository([
+      Dhikr(id: 'a', text: 'نص أول', target: 2),
+      Dhikr(id: 'b', text: 'نص ثان', target: 2),
+    ]);
+    await show(
+      tester,
+      DhikrCounterScreen(
+        categoryId: 'c',
+        repository: repository,
+        state: state,
+      ),
+    );
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pump();
+
+    await tester.tap(ring('٠'));
+    await tester.pump();
+    await tester.tap(ring('١'));
+    await tester.pump();
+    expect(find.text('اكتمل'), findsOneWidget);
+
+    // بعد انقضاء مهلة الانتقال: لا يعود زر العدّ ولا يزيد العدد.
+    await tester.pump(DhikrCounterScreen.advanceDelay);
+    await tester.pumpAndSettle();
+    expect(find.text('اكتمل'), findsOneWidget);
+    expect(find.text('احسب تكرارًا'), findsNothing);
+    expect(state.isDone('c', 'a'), isTrue);
+  });
+
+  testWidgets('الانتقال التلقائي ينقل إلى الذكر التالي عند الإكمال', (
+    tester,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final state = AzkarState(prefs);
+    addTearDown(state.dispose);
+    const repository = _Repository([
+      Dhikr(id: 'a', text: 'نص أول', target: 2),
+      Dhikr(id: 'b', text: 'نص ثان', target: 2),
+    ]);
+    await show(
+      tester,
+      DhikrCounterScreen(
+        categoryId: 'c',
+        repository: repository,
+        state: state,
+      ),
+    );
+    await tester.tap(ring('٠'));
+    await tester.pump();
+    await tester.tap(ring('١'));
+    await tester.pump();
+    await tester.pump(DhikrCounterScreen.advanceDelay);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('الذكر ٢ من ٢'), findsWidgets);
+    expect(find.text('نص ثان'), findsWidgets);
   });
 }

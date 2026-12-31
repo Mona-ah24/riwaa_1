@@ -21,6 +21,7 @@ import '../../features/quran/presentation/reading_state.dart';
 import '../../features/reminders/presentation/azkar_reminder_controller.dart';
 import '../../features/seerah/domain/seerah_repository.dart';
 import '../../features/seerah/presentation/seerah_screens.dart';
+import '../home/notifications_page.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
 import '../../features/statistics/data/activity_log.dart';
 import '../../features/statistics/presentation/statistics_screen.dart';
@@ -226,6 +227,13 @@ GoRouter createRouter({
         builder: (_, _) => seerah == null
             ? const _MissingPage(name: 'السيرة النبوية')
             : SeerahHomeScreen(repository: seerah, preferences: preferences),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (_, _) => NotificationsPage(
+          prayers: prayers,
+          azkarReminders: azkarReminders,
+        ),
       ),
       GoRoute(
         path: '/settings',

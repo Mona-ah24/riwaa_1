@@ -130,7 +130,7 @@ void main() {
       await tester.pumpAndSettle();
       await open(tester, 'الأذكار');
       expect(find.byType(AzkarScreen), findsOneWidget);
-      await open(tester, 'أذكار الصباح والمساء');
+      await open(tester, 'أذكار الصباح');
       expect(find.byType(DhikrCounterScreen), findsOneWidget);
       expect(find.textContaining('الذكر ١ من'), findsWidgets);
       await tester.tap(find.byTooltip('إضافة للمفضلة'));
@@ -139,7 +139,7 @@ void main() {
       await open(tester, 'احسب تكرارًا');
       await tester.pump(DhikrCounterScreen.advanceDelay);
       await tester.pumpAndSettle();
-      expect(find.text('٢ من ٢٥'), findsOneWidget);
+      expect(find.textContaining('الذكر ٢ من'), findsWidgets);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await open(tester, 'الأدعية');

@@ -42,7 +42,7 @@ void main() {
         );
     final items = (data[after['id']] as List<dynamic>)
         .cast<Map<String, dynamic>>();
-    expect(items.length, 8);
+    expect(items.length, 10);
     expect(
       items.any((x) => (x['text'] as String).contains('أستغفر الله')),
       isTrue,
@@ -51,5 +51,29 @@ void main() {
         || (x['text'] as String).contains('الْحَيُّ الْقَيُّومُ')), isTrue);
     expect(items.any((x) => x['target'] == 33), isTrue);
     expect(items.any((x) => x['target'] == 10), isTrue);
+    // المعوذات مفصولة: ثلاث سور مستقلة كل واحدة ثلاث مرات.
+    String bare(String value) =>
+        value.replaceAll(RegExp('[\u064B-\u0652\u0640]'), '');
+    final muawwidhat = items
+        .where(
+          (x) => bare(x['text'] as String).contains('قل هو الله أحد'),
+        )
+        .toList();
+    final falaq = items
+        .where(
+          (x) => bare(x['text'] as String).contains('قل أعوذ برب الفلق'),
+        )
+        .toList();
+    final nas = items
+        .where(
+          (x) => bare(x['text'] as String).contains('قل أعوذ برب الناس'),
+        )
+        .toList();
+    expect(falaq.length, 1);
+    expect(nas.length, 1);
+    expect(muawwidhat.length, 1);
+    for (final item in [...muawwidhat, ...falaq, ...nas]) {
+      expect(item['target'], 3);
+    }
   });
 }
