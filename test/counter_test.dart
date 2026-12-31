@@ -132,7 +132,7 @@ void main() {
 
     expect(find.text('نص أول'), findsOneWidget);
     expect(find.byType(CountRing), findsNothing);
-    expect(find.text('احسبي تكرارًا'), findsNothing);
+    expect(find.text('احسب تكرارًا'), findsNothing);
     expect(find.text('تصفير العداد'), findsNothing);
     expect(state.count('wake/a'), 0);
   });
@@ -203,16 +203,16 @@ void main() {
       );
 
       await reopen();
-      await tap(tester, 'احسبي تكرارًا');
+      await tap(tester, 'احسب تكرارًا');
       await tester.pump(DhikrCounterScreen.advanceDelay);
-      await tap(tester, 'احسبي تكرارًا');
+      await tap(tester, 'احسب تكرارًا');
 
       // غير مكتمل: نفس الذكر ونفس العدّاد.
       await reopen();
       expect(find.text('نص ثان'), findsOneWidget);
       expect(ring('١'), findsOneWidget);
 
-      await tap(tester, 'احسبي تكرارًا');
+      await tap(tester, 'احسب تكرارًا');
       expect(ring('٢'), findsOneWidget);
       await tester.pump(DhikrCounterScreen.advanceDelay);
       expect(ring('٠'), findsOneWidget);
@@ -329,8 +329,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // إتمام الذكر الأول وحده: بلا تهنئة، ويبقى عليه.
-    await tap(tester, 'احسبي تكرارًا');
-    await tap(tester, 'احسبي تكرارًا');
+    await tap(tester, 'احسب تكرارًا');
+    await tap(tester, 'احسب تكرارًا');
     await tester.pump(DhikrCounterScreen.advanceDelay);
     expect(find.text('أحسنت وبارك الله فيك'), findsNothing);
     expect(ring('٠'), findsOneWidget);
@@ -344,7 +344,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('نص ثان'), findsOneWidget);
     for (var i = 0; i < 3; i++) {
-      await tap(tester, 'احسبي تكرارًا');
+      await tap(tester, 'احسب تكرارًا');
     }
     await tester.pump();
     expect(find.text('أحسنت وبارك الله فيك'), findsOneWidget);
@@ -383,8 +383,8 @@ void main() {
   ) async {
     await openPair(tester, {});
     final middle = tester.getCenter(find.text('نص أول')).dx;
-    await tap(tester, 'احسبي تكرارًا');
-    await tap(tester, 'احسبي تكرارًا');
+    await tap(tester, 'احسب تكرارًا');
+    await tap(tester, 'احسب تكرارًا');
     await tester.pump(DhikrCounterScreen.advanceDelay);
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.getCenter(find.text('نص ثان')).dx, lessThan(middle));
@@ -397,7 +397,7 @@ void main() {
     await tester.fling(find.text('نص أول'), const Offset(200, 0), 1000);
     await tester.pumpAndSettle();
     for (var i = 0; i < 3; i++) {
-      await tap(tester, 'احسبي تكرارًا');
+      await tap(tester, 'احسب تكرارًا');
     }
     await tester.pump(DhikrCounterScreen.advanceDelay);
 

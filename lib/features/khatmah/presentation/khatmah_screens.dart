@@ -95,7 +95,7 @@ class _KhatmahListScreenState extends State<KhatmahListScreen> {
                   const EmptyPanel(
                     icon: Icons.auto_stories_outlined,
                     title: 'لا توجد ختمة بعد',
-                    detail: 'أنشئي ختمة قراءة أو استماع، وحددي مدة إن أردت.',
+                    detail: 'أنشئ ختمة قراءة أو استماع، وحدّد مدة إن أردت.',
                     key: ValueKey('khatmah-empty'),
                   ),
                   const SizedBox(height: 12),
@@ -604,7 +604,7 @@ class _KhatmahSetupScreenState extends State<KhatmahSetupScreen> {
       if (!mounted) return;
       setState(() => busy = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذّر إنشاء الختمة، حاولي مرة أخرى.')),
+        const SnackBar(content: Text('تعذّر إنشاء الختمة، حاول مرة أخرى.')),
       );
     }
   }
@@ -764,7 +764,7 @@ class KhatmahDetailScreen extends StatelessWidget {
                     ],
                   ),
                   if (today == null)
-                    const Muted('لا يوجد جدول لهذه الختمة. سجّلي تقدمك يدويًا.')
+                    const Muted('لا يوجد جدول لهذه الختمة. سجّل تقدمك يدويًا.')
                   else ...[
                     const SizedBox(height: 4),
                     Muted(
@@ -793,7 +793,7 @@ class KhatmahDetailScreen extends StatelessWidget {
                             );
                             onOpenReader?.call(surah, ayah);
                           },
-                          child: const Text('افتحي المصحف'),
+                          child: const Text('افتح المصحف'),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -828,7 +828,7 @@ class KhatmahDetailScreen extends StatelessWidget {
                             TextButton(
                               onPressed: () =>
                                   controller.applyRedistribution(khatmah.id),
-                              child: const Text('أعيدي توزيع المتبقي'),
+                              child: const Text('أعد توزيع المتبقي'),
                             ),
                           ],
                         ),
@@ -1148,7 +1148,7 @@ class _ManualProgressState extends State<_ManualProgress> {
       ),
       const SizedBox(width: 8),
       IconButton.filled(
-        tooltip: 'سجّلي التقدم',
+        tooltip: 'سجّل التقدم',
         onPressed: () => widget.onPick(surah, ayah),
         icon: const Icon(Icons.check),
       ),

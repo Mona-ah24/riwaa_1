@@ -63,7 +63,7 @@ class _LocationFormState extends State<LocationForm> {
             const SizedBox(height: 8),
             RowPanel(
               icon: Icons.location_city_outlined,
-              title: c.city?.label ?? 'اختاري مدينتك',
+              title: c.city?.label ?? 'اختر مدينتك',
               subtitle: 'قائمة المدن',
               onTap: c.busy ? null : _pick,
               trailing: const Icon(Icons.expand_more, size: 20),
@@ -145,7 +145,7 @@ class _CityPickerState extends State<CityPicker> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SearchBox(
-                label: 'ابحثي عن مدينتك',
+                label: 'ابحث عن مدينتك',
                 onChanged: (value) => setState(() => query = value),
               ),
             ),

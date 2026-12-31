@@ -83,10 +83,10 @@ class _AzkarScreenState extends State<AzkarScreen> {
     ];
     return RiwaaPage(
       title: 'الأذكار والأدعية',
-      caption: 'تصفّحي التصنيفات أو ابحثي في النص',
+      caption: 'تصفّح التصنيفات أو ابحث في النص',
       children: [
         SearchBox(
-          label: 'ابحثي في التصنيف أو النص',
+          label: 'ابحث في التصنيف أو النص',
           onChanged: (x) => setState(() => query = x),
         ),
         const SizedBox(height: 8),
@@ -477,9 +477,9 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                   ? 'لا توجد أذكار شخصية'
                   : 'نص الذكر غير متوفر',
               detail: favoriteList
-                  ? 'أضيفي نصًا من أحد التصنيفات.'
+                  ? 'أضف نصًا من أحد التصنيفات.'
                   : personalList
-                  ? 'أضيفي ذكرًا من صفحة أذكاري الشخصية.'
+                  ? 'أضف ذكرًا من صفحة أذكاري الشخصية.'
                   : 'تعذّر تحميل نصوص هذا التصنيف.',
             )
           else ...[
@@ -570,7 +570,7 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
                   CountRing(
                     value: arabicNumber(count),
                     label:
-                        'من ${arabicNumber(target)}\nاضغطي للعد',
+                        'من ${arabicNumber(target)}\nاضغط للعد',
                     color: context.brand,
                     onTap: increment,
                   ),
@@ -579,7 +579,7 @@ class _DhikrCounterScreenState extends State<DhikrCounterScreen> {
               const SizedBox(height: 8),
               FilledButton.icon(
                 icon: Icon(atTarget ? Icons.check : Icons.add),
-                label: Text(atTarget ? 'اكتمل' : 'احسبي تكرارًا'),
+                label: Text(atTarget ? 'اكتمل' : 'احسب تكرارًا'),
                 onPressed: increment,
               ),
             ],

@@ -1,59 +1,79 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';
+import 'package:flutter/services.dart';
+import 'package:audioplayers/audioplayers.dart' as chime_audio;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/riwaa_theme.dart';
 import '../../../core/widgets/riwaa_widgets.dart';
 
-/// نغمة قصيرة عند إتمام التسبيحة. تُشغَّل من ملف مضمّن، وتُتجاهل بصمت
-/// إن لم يتوفر مشغّل الصوت على الجهاز أو في الاختبارات.
+/// نغمة قصيرة عند إتمام التسبيحة.
+///
+/// لا تستخدم just_audio إطلاقًا: التطبيق يفعّل just_audio_background وهو
+/// يسمح بمشغّل واحد فقط، ومشغّل الصوتيات يحجزه. هنا محرّك مستقل
+/// (audioplayers) يشتغل بجانب التلاوة دون تعارض.
 class TasbeehChime {
-  TasbeehChime({this.asset = 'assets/audio/tasbeeh_chime.mp3'});
+  TasbeehChime({this.asset = 'audio/tasbeeh_chime.mp3'});
+
+  /// مسار نسبي داخل assets/ كما يتوقعه audioplayers.
   final String asset;
 
   /// تُعطَّل في الاختبارات.
   static bool enabled = true;
 
-  AudioPlayer? _player;
+  chime_audio.AudioPlayer? _player;
   bool _busy = false;
-  bool _prepared = false;
 
-  /// تحميل مسبق للملف حتى تُسمع النغمة فور بلوغ الهدف دون تأخير.
-  Future<void> prepare() async {
-    if (!enabled || _prepared) return;
+  Future<chime_audio.AudioPlayer> _ensure() async {
+    final existing = _player;
+    if (existing != null) return existing;
+    final player = chime_audio.AudioPlayer();
+    // النغمة تُخلط مع التلاوة ولا توقفها.
     try {
-      final player = _player ??= AudioPlayer();
-      await player.setAsset(asset);
-      _prepared = true;
+      await player.setAudioContext(
+        chime_audio.AudioContextConfig(
+          focus: chime_audio.AudioContextConfigFocus.mixWithOthers,
+          respectSilence: false,
+          stayAwake: false,
+        ).build(),
+      );
     } catch (error) {
-      debugPrint('Riwaa chime could not load $asset: $error');
+      debugPrint('Riwaa chime audio context: $error');
     }
+    _player = player;
+    return player;
   }
 
   Future<void> play() async {
     if (!enabled || _busy) return;
     _busy = true;
     try {
-      final player = _player ??= AudioPlayer();
-      if (!_prepared) {
-        await player.setAsset(asset);
-        _prepared = true;
-      }
-      await player.seek(Duration.zero);
-      // play() ينتظر نهاية المقطع، فلا يُعاق أمام المستخدم.
-      unawaited(player.play());
+      final player = await _ensure();
+      await player.stop();
+      await player.play(chime_audio.AssetSource(asset));
+      debugPrint('Riwaa chime: playing $asset');
     } catch (error) {
       debugPrint('Riwaa chime could not play $asset: $error');
+      try {
+        await SystemSound.play(SystemSoundType.click);
+      } catch (fallbackError) {
+        debugPrint('Riwaa chime system sound failed: $fallbackError');
+      }
     } finally {
       _busy = false;
     }
   }
 
   Future<void> dispose() async {
-    await _player?.dispose();
+    final player = _player;
     _player = null;
+    if (player == null) return;
+    try {
+      await player.dispose();
+    } catch (error) {
+      debugPrint('Riwaa chime dispose error: $error');
+    }
   }
 }
 
@@ -162,7 +182,6 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
   void initState() {
     super.initState();
     widget.session.onTargetReached = (_) => unawaited(_chime.play());
-    unawaited(_chime.prepare());
   }
 
   @override
@@ -225,7 +244,7 @@ class _TasbeehScreenState extends State<TasbeehScreen> {
                     color: Colors.white,
                     background: RiwaaColors.green,
                     borderColor: RiwaaColors.green,
-                    caption: 'اضغطي في الدائرة للتسبيح',
+                    caption: 'اضغط في الدائرة للتسبيح',
                     onTap: session.increment,
                   ),
                 ),

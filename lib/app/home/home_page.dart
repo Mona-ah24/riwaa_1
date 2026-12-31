@@ -164,7 +164,7 @@ class HomePage extends StatelessWidget {
               Divider(color: context.line, height: 12),
               Muted(
                 next == null
-                    ? 'اضبطي الموقع لعرض المواقيت'
+                    ? 'اضبط الموقع لعرض المواقيت'
                     : 'الصلاة القادمة · ${prayerLabels[next]} '
                           '${formatTime12(data.nextTime!)}'
                           '${data.countdown == null ? '' : ' بعد ${_arabicDigits(data.countdown!)}'}'
@@ -205,7 +205,7 @@ class HomePage extends StatelessWidget {
                         'ختمتي',
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      Muted('ابدئي ختمة جديدة من هنا'),
+                      Muted('ابدأ ختمة جديدة من هنا'),
                     ],
                   ),
                 ),

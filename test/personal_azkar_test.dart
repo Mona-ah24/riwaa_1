@@ -74,8 +74,8 @@ void main() {
     await open(tester, 'إضافة ذكر');
     await fill(tester, 'عدد التكرار', '0');
     await open(tester, 'حفظ');
-    expect(find.text('اكتبي نص الذكر'), findsOneWidget);
-    expect(find.text('أدخلي عددًا صحيحًا أكبر من صفر'), findsOneWidget);
+    expect(find.text('اكتب نص الذكر'), findsOneWidget);
+    expect(find.text('أدخل عددًا صحيحًا أكبر من صفر'), findsOneWidget);
 
     await fill(tester, 'نص الذكر', 'ذكر تجريبي');
     await fill(tester, 'عدد التكرار', '٢');

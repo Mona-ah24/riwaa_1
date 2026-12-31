@@ -337,7 +337,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
-                  Muted('استمري'),
+                  Muted('استمر'),
                   const SizedBox(width: 6),
                   const Icon(
                     Icons.local_fire_department_outlined,

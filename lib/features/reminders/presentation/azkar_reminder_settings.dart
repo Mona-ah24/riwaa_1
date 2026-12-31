@@ -54,7 +54,7 @@ class AzkarReminderSettings extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: ready ? controller.test : null,
             icon: const Icon(Icons.notifications_active_outlined),
-            label: const Text('جرّبي الإشعار'),
+            label: const Text('جرّب الإشعار'),
           ),
         ],
       );

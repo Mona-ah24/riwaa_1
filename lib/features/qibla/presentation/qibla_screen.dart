@@ -224,7 +224,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
     builder: (context) => AlertDialog(
       title: const Text('معايرة البوصلة'),
       content: const Text(
-        'حرّكي الهاتف على شكل الرقم ٨ بعيدًا عن المعادن والمغناطيس. معايرة المستشعر نفسه تتم من النظام، وهنا نعيد فحص استقرار القراءة.',
+        'حرّك الهاتف على شكل الرقم ٨ بعيدًا عن المعادن والمغناطيس. معايرة المستشعر نفسه تتم من النظام، وهنا نعيد فحص استقرار القراءة.',
       ),
       actions: [
         TextButton(
@@ -232,7 +232,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
             Navigator.pop(context);
             c.recheck();
           },
-          child: const Text('أعيدي الفحص'),
+          child: const Text('أعد الفحص'),
         ),
       ],
     ),
@@ -252,7 +252,7 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
       };
       return RiwaaPage(
         title: 'اتجاه القبلة',
-        caption: 'أبعِدي الجوال عن المعادن، وحرّكيه ببطء حتى يستقر المؤشر',
+        caption: 'أبعِد الجوال عن المعادن، وحرّكيه ببطء حتى يستقر المؤشر',
         children: [
           Panel(
             child: Column(
@@ -402,8 +402,8 @@ class _QiblaScreenState extends State<QiblaScreen> with WidgetsBindingObserver {
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Muted(
-                      'إذا تحرّك المؤشر كثيرًا، أبعِدي الجوال عن المعادن '
-                      'وأعيدي المعايرة بتحريكه على شكل ٨.',
+                      'إذا تحرّك المؤشر كثيرًا، أبعِد الجوال عن المعادن '
+                      'وأعد المعايرة بتحريكه على شكل ٨.',
                     ),
                   ),
                 ],

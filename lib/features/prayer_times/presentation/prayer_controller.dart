@@ -34,7 +34,7 @@ class PrayerController extends ChangeNotifier {
     _readCache();
   }
   static const networkMessage =
-      'تعذّر الاتصال لجلب المواقيت، تأكدي من النت وجرّبي مرة ثانية';
+      'تعذّر الاتصال لجلب المواقيت، تأكد من النت وجرّبي مرة ثانية';
   final PrayerTimesRepository _repo;
   final DevicePrayerLocation _device;
   final PrayerReminders _notifier;
@@ -180,7 +180,7 @@ class PrayerController extends ChangeNotifier {
       return;
     } catch (e) {
       debugPrint('Riwaa could not save location: ${e.runtimeType}');
-      issue = 'تعذّر حفظ إعدادات الموقع. حاولي مرة أخرى.';
+      issue = 'تعذّر حفظ إعدادات الموقع. حاول مرة أخرى.';
       busy = false;
       _changed();
       return;
@@ -245,7 +245,7 @@ class PrayerController extends ChangeNotifier {
         await _prefs?.remove('prayer.$key');
       }
     } catch (_) {
-      issue = 'تعذّر حفظ إعدادات الموقع. حاولي مرة أخرى.';
+      issue = 'تعذّر حفظ إعدادات الموقع. حاول مرة أخرى.';
     } finally {
       busy = false;
       _changed();
@@ -330,7 +330,7 @@ class PrayerController extends ChangeNotifier {
       _cached = _calendar != null;
       fetchFailed = true;
       issue = e is FormatException
-          ? 'وصل رد غير متوقع من خدمة المواقيت، جرّبي مرة ثانية'
+          ? 'وصل رد غير متوقع من خدمة المواقيت، جرّب مرة ثانية'
           : networkMessage;
       if (enabled && _calendar == null) {
         reminderNote = 'لا توجد مواقيت متاحة للجدولة.';
@@ -354,7 +354,7 @@ class PrayerController extends ChangeNotifier {
       } else if (_calendar == null ||
           snapshot == null ||
           (useGps && _cached && issue != null)) {
-        reminderNote = 'حدّثي مواقيت الموقع قبل تشغيل التذكيرات.';
+        reminderNote = 'حدّث مواقيت الموقع قبل تشغيل التذكيرات.';
       } else {
         enabled = await _arm(requestPermission: true);
         await _saveReminders?.call(enabled);
@@ -370,7 +370,7 @@ class PrayerController extends ChangeNotifier {
   Future<bool> _arm({required bool requestPermission}) async {
     try {
       if (!await _notifier.permitted(request: requestPermission)) {
-        reminderNote = 'اسمحي بالإشعارات من إعدادات الجهاز.';
+        reminderNote = 'اسمح بالإشعارات من إعدادات الجهاز.';
         return false;
       }
       final count = await _notifier.schedule(_calendar!, _clock());
@@ -379,7 +379,7 @@ class PrayerController extends ChangeNotifier {
           : 'جُدولت المواقيت المتاحة للأيام السبعة القادمة. قد يؤخرها Android قليلًا.';
       return count > 0;
     } catch (_) {
-      reminderNote = 'تعذّرت الجدولة. راجعي إعدادات الإشعارات على الجهاز.';
+      reminderNote = 'تعذّرت الجدولة. راجع إعدادات الإشعارات على الجهاز.';
       return false;
     }
   }
@@ -389,7 +389,7 @@ class PrayerController extends ChangeNotifier {
       await _notifier.clear();
     } catch (_) {
       reminderNote =
-          'تعذّر إلغاء التذكيرات. راجعي إعدادات الإشعارات على الجهاز.';
+          'تعذّر إلغاء التذكيرات. راجع إعدادات الإشعارات على الجهاز.';
     }
   }
 

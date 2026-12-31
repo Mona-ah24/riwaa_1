@@ -213,7 +213,7 @@ class _SurahsTab extends StatelessWidget {
         children: [
           RowPanel(
             icon: Icons.record_voice_over_outlined,
-            title: reciter?.name ?? 'اختاري قارئًا',
+            title: reciter?.name ?? 'اختر قارئًا',
             subtitle: reciter == null
                 ? 'من تبويب القراء'
                 : '${reciter.styleLabel} · ${arabicNumber(114)} سورة',
@@ -435,7 +435,10 @@ class _NowPlayingCard extends StatelessWidget {
               PlayerControlButton(
                 loading: controller.loading,
                 playing: controller.playing,
-                onPressed: controller.toggle,
+                onPressed: () {
+                  debugPrint('Riwaa audio: play button tapped');
+                  controller.toggle();
+                },
               ),
               const SizedBox(width: 12),
               IconButton(
@@ -456,7 +459,10 @@ class _NowPlayingCard extends StatelessWidget {
                     style: const TextStyle(color: Color(0xFFF3D9A6), fontSize: 12),
                   ),
                   TextButton(
-                    onPressed: controller.toggle,
+                    onPressed: () {
+                  debugPrint('Riwaa audio: play button tapped');
+                  controller.toggle();
+                },
                     child: const Text(
                       'إعادة المحاولة',
                       style: TextStyle(color: Colors.white),
@@ -840,7 +846,7 @@ class _DownloadsTab extends StatelessWidget {
           child: EmptyPanel(
             icon: Icons.download_outlined,
             title: 'لا توجد سور محمّلة',
-            detail: 'نزّلي سورة من تبويب السور لتشغيلها بلا إنترنت.',
+            detail: 'نزّل سورة من تبويب السور لتشغيلها بلا إنترنت.',
           ),
         );
       }
@@ -934,6 +940,47 @@ class _DownloadsTab extends StatelessWidget {
                         ),
                       ),
                       IconButton(
+                        tooltip: controller.loaded &&
+                                controller.surah == row.surah &&
+                                controller.reciter?.id == row.reciterId &&
+                                controller.playing
+                            ? 'إيقاف مؤقت'
+                            : 'تشغيل السورة',
+                        visualDensity: VisualDensity.compact,
+                        style: IconButton.styleFrom(
+                          backgroundColor: context.tint,
+                          foregroundColor: context.brand,
+                        ),
+                        onPressed: () async {
+                          final sameTrack =
+                              controller.loaded &&
+                              controller.surah == row.surah &&
+                              controller.reciter?.id == row.reciterId;
+                          debugPrint(
+                            'Riwaa audio: play downloaded reciter=${row.reciterId} '
+                            'surah=${row.surah} sameTrack=$sameTrack',
+                          );
+                          if (sameTrack) {
+                            await controller.toggle();
+                            return;
+                          }
+                          final reciter = controller.reciters.firstWhere(
+                            (r) => r.id == row.reciterId,
+                            orElse: () => bundledReciters.first,
+                          );
+                          await controller.playSurah(reciter, row.surah);
+                        },
+                        icon: Icon(
+                          controller.loaded &&
+                                  controller.surah == row.surah &&
+                                  controller.reciter?.id == row.reciterId &&
+                                  controller.playing
+                              ? Icons.pause
+                              : Icons.play_arrow,
+                          size: 19,
+                        ),
+                      ),
+                      IconButton(
                         tooltip: 'حذف',
                         visualDensity: VisualDensity.compact,
                         onPressed: () async {
@@ -1006,7 +1053,7 @@ class _SurahSearch extends SearchDelegate<void> {
   final Future<void> Function(_Surah surah, {int? fromAyah}) onPick;
 
   @override
-  String get searchFieldLabel => 'ابحثي عن سورة';
+  String get searchFieldLabel => 'ابحث عن سورة';
 
   @override
   List<Widget> buildActions(BuildContext context) => [

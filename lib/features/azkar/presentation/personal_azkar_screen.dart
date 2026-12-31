@@ -62,7 +62,7 @@ class PersonalAzkarScreen extends StatelessWidget {
           const EmptyPanel(
             icon: Icons.article_outlined,
             title: 'لا توجد أذكار شخصية',
-            detail: 'أضيفي ذكرك الأول وحددي عدد تكراره.',
+            detail: 'أضف ذكرك الأول وحدّد عدد تكراره.',
           ),
         for (final item in state.personal)
           Padding(
@@ -182,7 +182,7 @@ class _DhikrFormState extends State<_DhikrForm> {
             maxLines: 4,
             decoration: const InputDecoration(labelText: 'نص الذكر'),
             validator: (value) =>
-                (value ?? '').trim().isEmpty ? 'اكتبي نص الذكر' : null,
+                (value ?? '').trim().isEmpty ? 'اكتب نص الذكر' : null,
           ),
           TextFormField(
             controller: _count,
@@ -191,7 +191,7 @@ class _DhikrFormState extends State<_DhikrForm> {
             decoration: const InputDecoration(labelText: 'عدد التكرار'),
             validator: (value) => (parseRepeatCount(value ?? '') ?? 0) > 0
                 ? null
-                : 'أدخلي عددًا صحيحًا أكبر من صفر',
+                : 'أدخل عددًا صحيحًا أكبر من صفر',
           ),
           TextFormField(
             controller: _description,

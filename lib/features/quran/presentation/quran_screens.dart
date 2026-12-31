@@ -122,10 +122,10 @@ class _QuranIndexScreenState extends State<QuranIndexScreen> {
                 : saved && needle.isEmpty
                 ? 'لا توجد علامات محفوظة'
                 : tab == 4 && needle.length < 3
-                ? 'ابدئي بكتابة ٣ حروف عربية'
+                ? 'ابدأ بكتابة ٣ حروف عربية'
                 : 'لا توجد نتائج',
             detail: repo == null
-                ? 'تأكدي من ملفات النص وأعيدي تشغيل التطبيق.'
+                ? 'تأكد من ملفات النص وأعد تشغيل التطبيق.'
                 : 'يمكن البحث دون تشكيل.',
           ),
       ];
@@ -260,7 +260,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           EmptyPanel(
             icon: Icons.menu_book_outlined,
             title: 'تعذّر فتح النص',
-            detail: 'ارجعي للفهرس واختاري موضعًا متاحًا.',
+            detail: 'ارجع للفهرس واختر موضعًا متاحًا.',
           ),
         ],
       );

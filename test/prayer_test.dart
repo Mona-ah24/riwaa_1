@@ -194,8 +194,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('اختاري مدينتك'));
-    await tester.tap(find.text('اختاري مدينتك'));
+    await tester.ensureVisible(find.text('اختر مدينتك'));
+    await tester.tap(find.text('اختر مدينتك'));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(

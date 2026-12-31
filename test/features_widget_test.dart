@@ -136,7 +136,7 @@ void main() {
       await tester.tap(find.byTooltip('إضافة للمفضلة'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('إزالة من المفضلة'), findsOneWidget);
-      await open(tester, 'احسبي تكرارًا');
+      await open(tester, 'احسب تكرارًا');
       await tester.pump(DhikrCounterScreen.advanceDelay);
       await tester.pumpAndSettle();
       expect(find.text('٢ من ٢٥'), findsOneWidget);

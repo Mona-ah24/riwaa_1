@@ -116,6 +116,10 @@ class AudioController extends ChangeNotifier {
     int? fromAyah,
     bool restart = true,
   }) async {
+    debugPrint(
+      'Riwaa audio: playSurah reciter=${reciter.id} surah=$surah '
+      'fromAyah=$fromAyah restart=$restart',
+    );
     _reciter = reciter;
     _surah = surah;
     _restored = false;
@@ -131,13 +135,18 @@ class AudioController extends ChangeNotifier {
   Future<void> _load({int? fromAyah, bool restart = true}) async {
     final reciter = _reciter;
     final surah = _surah;
-    if (reciter == null || surah == null) return;
+    if (reciter == null || surah == null) {
+      debugPrint('Riwaa audio: _load skipped, no reciter or surah');
+      return;
+    }
+    debugPrint('Riwaa audio: _load start reciter=${reciter.id} surah=$surah');
     _loading = true;
     _error = null;
     notifyListeners();
     final player = _ensurePlayer();
     try {
       final local = await downloads.localFile(reciter.id, surah);
+      debugPrint('Riwaa audio: downloaded copy = ${local?.path ?? 'none'}');
       final tag = MediaItem(
         id: '${reciter.id}-$surah',
         album: 'رِواء',
@@ -164,6 +173,7 @@ class AudioController extends ChangeNotifier {
       Object? lastError;
       var ready = false;
       for (final url in urls) {
+        debugPrint('Riwaa audio: trying $url');
         try {
           await player
               .setAudioSource(
@@ -172,9 +182,11 @@ class AudioController extends ChangeNotifier {
               )
               .timeout(const Duration(seconds: 30));
           ready = true;
+          debugPrint('Riwaa audio: source ready from $url');
           break;
         } catch (error) {
           lastError = error;
+          debugPrint('Riwaa audio: source failed $url -> $error');
           await player.stop();
         }
       }
@@ -191,13 +203,20 @@ class AudioController extends ChangeNotifier {
       // زر التشغيل في حالة تحميل ما دام الصوت شغالًا.
       _loading = false;
       notifyListeners();
-      unawaited(player.play());
+      debugPrint('Riwaa audio: calling play()');
+      unawaited(
+        player.play().catchError((Object error) {
+          debugPrint('Riwaa audio: play() error -> $error');
+        }),
+      );
       onSurahStarted?.call(surah);
       await settings.saveResume(reciter.id, surah, start);
     } on AudioException catch (e) {
+      debugPrint('Riwaa audio: audio exception -> ${e.message}');
       _fail(e.message);
-    } on Exception {
-      _fail('تعذّر التشغيل. تحققي من الاتصال ثم أعيدي المحاولة.');
+    } on Exception catch (e) {
+      debugPrint('Riwaa audio: load failed -> ${e.runtimeType}: $e');
+      _fail('تعذّر التشغيل. تحقق من الاتصال ثم أعد المحاولة.');
     } finally {
       _loading = false;
       notifyListeners();
@@ -205,6 +224,7 @@ class AudioController extends ChangeNotifier {
   }
 
   void _fail(String message) {
+    debugPrint('Riwaa audio: fail -> $message');
     _error = message;
     _playing = false;
     _loading = false;
@@ -221,6 +241,10 @@ class AudioController extends ChangeNotifier {
     final player = AudioPlayer();
     _player = player;
     _stateSub = player.playerStateStream.listen((state) {
+      debugPrint(
+        'Riwaa audio: state playing=${state.playing} '
+        'processing=${state.processingState}',
+      );
       final playing = state.playing && state.processingState != ProcessingState.completed;
       if (playing != _playing) {
         _playing = playing;
@@ -255,7 +279,15 @@ class AudioController extends ChangeNotifier {
   }
 
   Future<void> toggle() async {
-    if (!hasTrack) return;
+    debugPrint(
+      'Riwaa audio: toggle tapped hasTrack=$hasTrack loaded=$_loaded '
+      'restored=$_restored playing=$_playing reciter=${_reciter?.id} '
+      'surah=$_surah',
+    );
+    if (!hasTrack) {
+      debugPrint('Riwaa audio: toggle ignored, no track selected');
+      return;
+    }
     if (!_loaded || _restored) {
       await _load(restart: _restored ? false : true);
       return;

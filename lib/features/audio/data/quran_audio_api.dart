@@ -101,7 +101,7 @@ class QuranAudioApi implements AudioRepository {
     );
   }
 
-  /// يعيد null إذا لم يرجع المصدر توقيتات، فيُخفى خيار «استمعي من هنا».
+  /// يعيد null إذا لم يرجع المصدر توقيتات، فيُخفى خيار «استمع من هنا».
   static AyahStarts? parseAyahStarts(Object? json) {
     final file = switch (json) {
       {'audio_file': final Map<String, dynamic> file} => file,

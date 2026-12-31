@@ -89,7 +89,7 @@ class NextPrayerCard extends StatelessWidget {
                     ),
                     Muted(
                       snapshot == null
-                          ? 'اضبطي الموقع لحساب المواقيت'
+                          ? 'اضبط الموقع لحساب المواقيت'
                           : '${snapshot!.location}${snapshot!.cached ? ' · محفوظة' : ''}',
                       color: const Color(0xFFDDE8E1),
                     ),
@@ -474,7 +474,7 @@ class PrayerTimesScreen extends StatelessWidget {
           ),
           if (data != null)
             Muted(
-              'المصدر: AlAdhan · ${data.method}. قارني المواقيت بجدول مسجدك المحلي.',
+              'المصدر: AlAdhan · ${data.method}. قارن المواقيت بجدول مسجدك المحلي.',
               align: TextAlign.center,
             )
           else

@@ -51,10 +51,10 @@ class AzkarReminderController extends ChangeNotifier {
   }
 
   static const blocked =
-      'إذن الإشعارات مقفل، والتذكيرات ما بتشتغل بدونه. اسمحي للتطبيق من إعدادات الجوال.';
+      'إذن الإشعارات مقفل، والتذكيرات ما بتشتغل بدونه. اسمح للتطبيق من إعدادات الجوال.';
   static const inexact =
       'بدون إذن «المنبهات والتذكيرات» قد يتأخر التذكير عن وقته.';
-  static const failed = 'تعذّر ضبط الإشعار. راجعي إعدادات الإشعارات.';
+  static const failed = 'تعذّر ضبط الإشعار. راجع إعدادات الإشعارات.';
 
   final AzkarNotifier _notifier;
   final SharedPreferences? _prefs;

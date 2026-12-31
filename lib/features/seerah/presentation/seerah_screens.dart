@@ -606,7 +606,7 @@ class SeerahEventScreen extends StatelessWidget {
               size: 18,
             ),
             label: Text(
-              progress!.isRead(event.id) ? 'مقروء · إلغاء' : 'علّمي كمقروء',
+              progress!.isRead(event.id) ? 'مقروء · إلغاء' : 'علّم كمقروء',
             ),
           ),
         ],
@@ -665,7 +665,7 @@ class _SeerahSearchScreenState extends State<SeerahSearchScreen> {
       padding: const EdgeInsets.fromLTRB(17, 8, 17, 20),
       children: [
         SearchBox(
-          label: 'ابحثي في أسماء المراحل والأحداث',
+          label: 'ابحث في أسماء المراحل والأحداث',
           controller: _controller,
           onChanged: _run,
         ),
@@ -697,7 +697,7 @@ class _SeerahSearchScreenState extends State<SeerahSearchScreen> {
             child: EmptyPanel(
               icon: Icons.search_off,
               title: 'لا نتائج',
-              detail: 'جرّبي كلمة أخرى من أسماء المراحل أو الأحداث.',
+              detail: 'جرّب كلمة أخرى من أسماء المراحل أو الأحداث.',
             ),
           )
         else ...[
